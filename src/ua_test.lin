@@ -25,7 +25,7 @@ fun AssertNoControlChars(t: ^testing.Test, info: UserAgentInfo) {
 
 @Test
 fun TestDesktopBrowsersAndOses(t: ^testing.Test) {
-	t.Equal(VERSION, "0.1.1")
+	t.Equal(VERSION, "0.1.2")
 	let chrome = Parse("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.6367.91 Safari/537.36")
 	t.Equal(chrome.browserName, "Chrome")
 	t.Equal(chrome.browserVersion, "124.0.6367.91")
@@ -531,4 +531,56 @@ fun TestConcurrentUaParsingRace(t: ^testing.Test) {
 		t.Assert(tasks[i].Join(), "concurrent ua worker " + i.ToString())
 		i += 1
 	}
+}
+
+@Test
+fun TestSinglePassPrecedenceOverlapsAndEdgeCases(t: ^testing.Test) {
+	// Short (< 4 byte) strings must never underflow or panic
+	t.Equal(Parse("a").browserName, "")
+	t.Equal(Parse("rv").browserName, "")
+	t.Equal(Parse("edg").browserName, "")
+	t.Equal(Parse("360").botName, "")
+
+	// Reversed token order: Safari before SamsungBrowser, GenericBot before Googlebot
+	let rev1 = Parse("Safari/537.36 SamsungBrowser/25.0")
+	t.Equal(rev1.browserName, "Samsung Browser")
+	t.Equal(rev1.browserVersion, "25.0")
+
+	let rev2 = Parse("MyCustomBot/1.0 Googlebot/2.1")
+	t.Assert(rev2.isBot)
+	t.Equal(rev2.botName, "Googlebot")
+	t.Equal(rev2.browserVersion, "2.1")
+
+	// Brave without slash falling back to Chrome without slash + Brave/ overriding Brave
+	let br1 = Parse("Brave Chrome 124.0.0.0")
+	t.Equal(br1.browserName, "Brave")
+	t.Equal(br1.browserVersion, "124.0.0.0")
+
+	let br2 = Parse("Brave Chrome/124.0 Brave/125.1")
+	t.Equal(br2.browserName, "Brave")
+	t.Equal(br2.browserVersion, "125.1")
+
+	// Windows NT followed by Windows Phone: Windows Phone wins priority & sets Mobile
+	let wp = Parse("Windows NT 10.0; Windows Phone 10.0")
+	t.Equal(wp.osName, "Windows Phone")
+	t.Equal(wp.osVersion, "10.0")
+	t.Assert(wp.deviceType.Equals(.Mobile))
+
+	// CPU iPhone OS without separate iPhone token: scanner must still detect iPhone inside CPU iPhone OS
+	let cpuIos = Parse("Mozilla/5.0 (CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 Version/18.2 Safari/604.1")
+	t.Equal(cpuIos.osName, "iOS")
+	t.Equal(cpuIos.osVersion, "18.2")
+	t.Equal(cpuIos.browserName, "Safari")
+	t.Equal(cpuIos.browserVersion, "18.2")
+	t.Assert(cpuIos.deviceType.Equals(.Mobile))
+
+	// Duplicate token preserves FIRST occurrence version (matching FindBytes semantics)
+	let dup = Parse("Chrome/120.0.0.0 Chrome/131.0.0.0 Safari/537.36")
+	t.Equal(dup.browserName, "Chrome")
+	t.Equal(dup.browserVersion, "120.0.0.0")
+
+	// 360Spider exact length at end of input
+	let s360 = Parse("360Spider")
+	t.Assert(s360.isBot)
+	t.Equal(s360.botName, "360Spider")
 }

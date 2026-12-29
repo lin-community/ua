@@ -2,11 +2,11 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Zero-ReDoS linear-time `O(n)` User-Agent parser for Lin, built on [`lin-community/bytes`](https://github.com/lin-community/bytes).
+Zero-dependency, zero-ReDoS single-pass linear-time `O(n)` User-Agent parser for Lin (`v0.1.2`, `Lin >= 0.22.0-rc.1`).
 
 ## Features
 
-- **Linear-Time Byte Scanner**: uses ASCII lowercasing and substring scanning from `bytes` with zero regexes and zero catastrophic backtracking.
+- **Zero-Allocation Single-Pass Scanner**: scans `ua.Bytes()` in a single `O(n)` case-insensitive pass with zero intermediate copy buffers, zero-copy `String.Slice` version extraction, zero regexes, and zero catastrophic backtracking (`0 unsafe`, `pure: true`).
 - **Hard Input Cap**: enforces `MAX_UA_BYTES = 4096` before scanning and reports `truncated = true` if the input exceeded the limit.
 - **Broad Client Coverage**:
   - Browsers & super-apps: Chrome, Edge, Opera, Brave, Vivaldi, Samsung Browser, UCBrowser, Firefox, Safari, Internet Explorer, WeChat (`MicroMessenger`), Alipay (`AlipayClient`), QQBrowser, DingTalk.
@@ -15,6 +15,15 @@ Zero-ReDoS linear-time `O(n)` User-Agent parser for Lin, built on [`lin-communit
   - OSes: Windows (NT version mapping), macOS, iOS, Android, HarmonyOS / OpenHarmony, ChromeOS, Linux.
   - Bots: Googlebot, Bingbot, Baiduspider, Bytespider, GPTBot, ClaudeBot, YandexBot, DuckDuckBot, Applebot, PetalBot, SogouSpider, 360Spider, social crawlers.
   - Device types: `Desktop`, `Mobile`, `Tablet`, `Bot`, `Unknown`.
+
+## Benchmarks
+
+Verified on Apple Silicon (`aarch64-macos`, `Lin 0.22.0-rc.1`, `lin bench . --opt speed --samples 5 --time 200ms`, `0 unsafe`, `pure: true`):
+
+| Benchmark | `v0.1.1` | `v0.1.2` | Speedup | Throughput | Memory / Allocs |
+| --- | --- | --- | --- | --- | --- |
+| `BenchParseChromeDesktop` | `22.0 us` (`4.7 KB`, `144 allocs`) | **`860.4 ns`** | **25.6×** | **`127.5 MB/s`** | **`0 B`, `0 allocs`** |
+| `BenchParseMobileWeChat` | `16.4 us` (`3.3 KB`, `95 allocs`) | **`1.0 us`** | **16.4×** | **`133.1 MB/s`** | **`13 B`, `1 alloc`** |
 
 ## Usage
 
