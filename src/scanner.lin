@@ -1,0 +1,495 @@
+//! Linear-time `O(n)` ASCII byte scanner for HTTP `User-Agent` strings.
+
+import bytes
+
+const MAX_VERSION_LEN: I64 = 32
+
+struct BotMatch {
+	isBot: Bool
+	name: String
+	version: String
+}
+
+struct NameVersion {
+	name: String
+	version: String
+}
+
+fun IsVersionByte(b: U8) -> Bool {
+	(b >= b'0' && b <= b'9') || b == b'.' || b == b'_'
+}
+
+fun FindToken(lower: List[U8], needle: String) -> I64 {
+	bytes.FindBytes(lower, bytes.FromStringBytes(needle))
+}
+
+fun HasToken(lower: List[U8], needle: String) -> Bool {
+	FindToken(lower, needle) >= 0
+}
+
+fun ExtractVersionAt(raw: String, start: I64, maxLen: I64) -> String {
+	let n = raw.Len()
+	if start >= n {
+		return ""
+	}
+	var i = start
+	// Skip optional separator characters '/', ' ', ':'.
+	for i < n && (raw.ByteAt(i) == b'/' || raw.ByteAt(i) == b' ' || raw.ByteAt(i) == b':') {
+		i += 1
+	}
+	let vStart = i
+	let sb = StringBuilder.New()
+	var count = 0
+	for i < n && count < maxLen && IsVersionByte(raw.ByteAt(i)) {
+		let b = raw.ByteAt(i)
+		if b == b'_' {
+			sb.AppendByte(b'.')
+		} else {
+			sb.AppendByte(b)
+		}
+		i += 1
+		count += 1
+	}
+	if i == vStart {
+		return ""
+	}
+	let out = sb.Build()
+	var end = out.Len()
+	for end > 0 && out.ByteAt(end - 1) == b'.' {
+		end -= 1
+	}
+	if end <= 0 { "" } else { out[0..end] }
+}
+
+fun ExtractVersionAfter(lower: List[U8], raw: String, token: String) -> String {
+	let idx = FindToken(lower, token)
+	if idx < 0 {
+		return ""
+	}
+	ExtractVersionAt(raw, idx + token.Len(), MAX_VERSION_LEN)
+}
+
+fun DetectBot(lower: List[U8], raw: String) -> BotMatch {
+	if HasToken(lower, "googlebot") {
+		return BotMatch{
+			isBot: true
+			name: "Googlebot"
+			version: ExtractVersionAfter(lower, raw, "googlebot")
+		}
+	}
+	if HasToken(lower, "bingbot") {
+		return BotMatch{
+			isBot: true
+			name: "Bingbot"
+			version: ExtractVersionAfter(lower, raw, "bingbot")
+		}
+	}
+	if HasToken(lower, "baiduspider") {
+		return BotMatch{
+			isBot: true
+			name: "Baiduspider"
+			version: ExtractVersionAfter(lower, raw, "baiduspider")
+		}
+	}
+	if HasToken(lower, "bytespider") {
+		return BotMatch{
+			isBot: true
+			name: "Bytespider"
+			version: ExtractVersionAfter(lower, raw, "bytespider")
+		}
+	}
+	if HasToken(lower, "gptbot") {
+		return BotMatch{
+			isBot: true
+			name: "GPTBot"
+			version: ExtractVersionAfter(lower, raw, "gptbot")
+		}
+	}
+	if HasToken(lower, "claudebot") {
+		return BotMatch{
+			isBot: true
+			name: "ClaudeBot"
+			version: ExtractVersionAfter(lower, raw, "claudebot")
+		}
+	}
+	if HasToken(lower, "yandexbot") {
+		return BotMatch{
+			isBot: true
+			name: "YandexBot"
+			version: ExtractVersionAfter(lower, raw, "yandexbot")
+		}
+	}
+	if HasToken(lower, "duckduckbot") {
+		return BotMatch{
+			isBot: true
+			name: "DuckDuckBot"
+			version: ExtractVersionAfter(lower, raw, "duckduckbot")
+		}
+	}
+	if HasToken(lower, "applebot") {
+		return BotMatch{
+			isBot: true
+			name: "Applebot"
+			version: ExtractVersionAfter(lower, raw, "applebot")
+		}
+	}
+	if HasToken(lower, "petalbot") {
+		return BotMatch{
+			isBot: true
+			name: "PetalBot"
+			version: ExtractVersionAfter(lower, raw, "petalbot")
+		}
+	}
+	if HasToken(lower, "sogou") {
+		return BotMatch{
+			isBot: true
+			name: "SogouSpider"
+			version: ExtractVersionAfter(lower, raw, "sogou web spider")
+		}
+	}
+	if HasToken(lower, "360spider") {
+		return BotMatch{
+			isBot: true
+			name: "360Spider"
+			version: ExtractVersionAfter(lower, raw, "360spider")
+		}
+	}
+	if HasToken(lower, "twitterbot") {
+		return BotMatch{
+			isBot: true
+			name: "Twitterbot"
+			version: ExtractVersionAfter(lower, raw, "twitterbot")
+		}
+	}
+	if HasToken(lower, "facebookexternalhit") {
+		return BotMatch{
+			isBot: true
+			name: "facebookexternalhit"
+			version: ExtractVersionAfter(lower, raw, "facebookexternalhit")
+		}
+	}
+	if HasToken(lower, "slackbot") {
+		return BotMatch{
+			isBot: true
+			name: "Slackbot"
+			version: ExtractVersionAfter(lower, raw, "slackbot")
+		}
+	}
+	if HasToken(lower, "discordbot") {
+		return BotMatch{
+			isBot: true
+			name: "Discordbot"
+			version: ExtractVersionAfter(lower, raw, "discordbot")
+		}
+	}
+	if HasToken(lower, "telegrambot") {
+		return BotMatch{
+			isBot: true
+			name: "TelegramBot"
+			version: ExtractVersionAfter(lower, raw, "telegrambot")
+		}
+	}
+	if HasToken(lower, "linkedinbot") {
+		return BotMatch{
+			isBot: true
+			name: "LinkedInBot"
+			version: ExtractVersionAfter(lower, raw, "linkedinbot")
+		}
+	}
+	if HasToken(lower, "spider") || HasToken(lower, "crawler") || HasToken(lower, "bot/") ||
+			HasToken(lower, "bot;") || HasToken(lower, "bot ") {
+		return BotMatch{ isBot: true; name: "GenericBot"; version: "" }
+	}
+	BotMatch{ isBot: false; name: ""; version: "" }
+}
+
+fun DetectBrowser(lower: List[U8], raw: String) -> NameVersion {
+	// Domestic / in-app browsers first (they often embed Chrome/Safari tokens).
+	if HasToken(lower, "micromessenger") {
+		return NameVersion{
+			name: "WeChat"
+			version: ExtractVersionAfter(lower, raw, "micromessenger")
+		}
+	}
+	if HasToken(lower, "alipayclient") {
+		return NameVersion{
+			name: "Alipay"
+			version: ExtractVersionAfter(lower, raw, "alipayclient")
+		}
+	}
+	if HasToken(lower, "qqbrowser") {
+		return NameVersion{
+			name: "QQBrowser"
+			version: ExtractVersionAfter(lower, raw, "qqbrowser")
+		}
+	}
+	if HasToken(lower, "dingtalk") {
+		return NameVersion{
+			name: "DingTalk"
+			version: ExtractVersionAfter(lower, raw, "dingtalk")
+		}
+	}
+	if HasToken(lower, "curl/") {
+		return NameVersion{ name: "curl"; version: ExtractVersionAfter(lower, raw, "curl") }
+	}
+	if HasToken(lower, "go-http-client") {
+		return NameVersion{
+			name: "Go-http-client"
+			version: ExtractVersionAfter(lower, raw, "go-http-client")
+		}
+	}
+	if HasToken(lower, "python-requests") {
+		return NameVersion{
+			name: "python-requests"
+			version: ExtractVersionAfter(lower, raw, "python-requests")
+		}
+	}
+	if HasToken(lower, "wget/") {
+		return NameVersion{ name: "Wget"; version: ExtractVersionAfter(lower, raw, "wget") }
+	}
+	if HasToken(lower, "postmanruntime") {
+		return NameVersion{
+			name: "Postman"
+			version: ExtractVersionAfter(lower, raw, "postmanruntime")
+		}
+	}
+	if HasToken(lower, "okhttp") {
+		return NameVersion{ name: "okhttp"; version: ExtractVersionAfter(lower, raw, "okhttp") }
+	}
+	// Chromium forks and specific browsers before generic Chrome/Safari.
+	if HasToken(lower, "edg/") {
+		return NameVersion{ name: "Edge"; version: ExtractVersionAfter(lower, raw, "edg") }
+	}
+	if HasToken(lower, "edga/") {
+		return NameVersion{ name: "Edge"; version: ExtractVersionAfter(lower, raw, "edga") }
+	}
+	if HasToken(lower, "edgios/") {
+		return NameVersion{ name: "Edge"; version: ExtractVersionAfter(lower, raw, "edgios") }
+	}
+	if HasToken(lower, "opr/") {
+		return NameVersion{ name: "Opera"; version: ExtractVersionAfter(lower, raw, "opr") }
+	}
+	if HasToken(lower, "opera/") {
+		return NameVersion{ name: "Opera"; version: ExtractVersionAfter(lower, raw, "opera") }
+	}
+	if HasToken(lower, "brave/") {
+		return NameVersion{ name: "Brave"; version: ExtractVersionAfter(lower, raw, "brave") }
+	}
+	if HasToken(lower, "brave") {
+		let v = ExtractVersionAfter(lower, raw, "chrome")
+		return NameVersion{ name: "Brave"; version: v }
+	}
+	if HasToken(lower, "vivaldi/") {
+		return NameVersion{ name: "Vivaldi"; version: ExtractVersionAfter(lower, raw, "vivaldi") }
+	}
+	if HasToken(lower, "samsungbrowser/") {
+		return NameVersion{
+			name: "Samsung Browser"
+			version: ExtractVersionAfter(lower, raw, "samsungbrowser")
+		}
+	}
+	if HasToken(lower, "ucbrowser/") {
+		return NameVersion{
+			name: "UCBrowser"
+			version: ExtractVersionAfter(lower, raw, "ucbrowser")
+		}
+	}
+	if HasToken(lower, "fxios/") {
+		return NameVersion{ name: "Firefox"; version: ExtractVersionAfter(lower, raw, "fxios") }
+	}
+	if HasToken(lower, "firefox/") {
+		return NameVersion{ name: "Firefox"; version: ExtractVersionAfter(lower, raw, "firefox") }
+	}
+	if HasToken(lower, "crios/") {
+		return NameVersion{ name: "Chrome"; version: ExtractVersionAfter(lower, raw, "crios") }
+	}
+	if HasToken(lower, "chrome/") {
+		return NameVersion{ name: "Chrome"; version: ExtractVersionAfter(lower, raw, "chrome") }
+	}
+	if HasToken(lower, "version/") && HasToken(lower, "safari/") {
+		return NameVersion{ name: "Safari"; version: ExtractVersionAfter(lower, raw, "version") }
+	}
+	if HasToken(lower, "safari/") {
+		return NameVersion{ name: "Safari"; version: ExtractVersionAfter(lower, raw, "safari") }
+	}
+	if HasToken(lower, "msie ") {
+		return NameVersion{
+			name: "Internet Explorer"
+			version: ExtractVersionAfter(lower, raw, "msie")
+		}
+	}
+	if HasToken(lower, "trident/") {
+		return NameVersion{
+			name: "Internet Explorer"
+			version: ExtractVersionAfter(lower, raw, "rv")
+		}
+	}
+	NameVersion{ name: ""; version: "" }
+}
+
+fun DetectEngine(lower: List[U8], browserName: String) -> String {
+	if HasToken(lower, "trident/") || HasToken(lower, "msie ") {
+		return "Trident"
+	}
+	if HasToken(lower, "presto/") {
+		return "Presto"
+	}
+	if HasToken(lower, "gecko/") && HasToken(lower, "firefox/") {
+		return "Gecko"
+	}
+	if HasToken(lower, "applewebkit/") {
+		if browserName == "Chrome" || browserName == "Edge" || browserName == "Opera" ||
+				browserName == "Brave" || browserName == "Vivaldi" || browserName == "QQBrowser" ||
+				browserName == "Samsung Browser" || browserName == "WeChat" {
+			if HasToken(lower, "chrome/") {
+				return "Blink"
+			}
+		}
+		return "WebKit"
+	}
+	if HasToken(lower, "gecko/") {
+		return "Gecko"
+	}
+	""
+}
+
+fun MapWindowsVersion(ntVer: String) -> String {
+	if ntVer == "10.0" {
+		return "10"
+	}
+	if ntVer == "6.3" {
+		return "8.1"
+	}
+	if ntVer == "6.2" {
+		return "8"
+	}
+	if ntVer == "6.1" {
+		return "7"
+	}
+	if ntVer == "6.0" {
+		return "Vista"
+	}
+	if ntVer == "5.2" || ntVer == "5.1" {
+		return "XP"
+	}
+	ntVer
+}
+
+fun DetectOs(lower: List[U8], raw: String) -> NameVersion {
+	if HasToken(lower, "harmonyos") {
+		let v = ExtractVersionAfter(lower, raw, "harmonyos")
+		return NameVersion{ name: "HarmonyOS"; version: v }
+	}
+	if HasToken(lower, "openharmony") {
+		let v = ExtractVersionAfter(lower, raw, "openharmony")
+		return NameVersion{ name: "HarmonyOS"; version: v }
+	}
+	if HasToken(lower, "windows phone") {
+		return NameVersion{
+			name: "Windows Phone"
+			version: ExtractVersionAfter(lower, raw, "windows phone")
+		}
+	}
+	if HasToken(lower, "windows nt ") {
+		let ntVer = ExtractVersionAfter(lower, raw, "windows nt")
+		return NameVersion{ name: "Windows"; version: MapWindowsVersion(ntVer) }
+	}
+	if HasToken(lower, "windows") {
+		return NameVersion{ name: "Windows"; version: "" }
+	}
+	if HasToken(lower, "iphone") || HasToken(lower, "ipad") || HasToken(lower, "ipod") {
+		var v = ExtractVersionAfter(lower, raw, "cpu iphone os")
+		if v.Len() == 0 {
+			v = ExtractVersionAfter(lower, raw, "cpu os")
+		}
+		return NameVersion{ name: "iOS"; version: v }
+	}
+	if HasToken(lower, "android") {
+		return NameVersion{ name: "Android"; version: ExtractVersionAfter(lower, raw, "android") }
+	}
+	if HasToken(lower, "mac os x") {
+		return NameVersion{ name: "macOS"; version: ExtractVersionAfter(lower, raw, "mac os x") }
+	}
+	if HasToken(lower, "cros") {
+		return NameVersion{ name: "ChromeOS"; version: "" }
+	}
+	if HasToken(lower, "ubuntu") {
+		return NameVersion{ name: "Linux"; version: "" }
+	}
+	if HasToken(lower, "linux") {
+		return NameVersion{ name: "Linux"; version: "" }
+	}
+	NameVersion{ name: ""; version: "" }
+}
+
+fun DetectDevice(lower: List[U8], isBot: Bool, osName: String) -> DeviceType {
+	if isBot {
+		return .Bot
+	}
+	if HasToken(lower, "ipad") || HasToken(lower, "tablet") || HasToken(lower, "kindle") ||
+			HasToken(lower, "playbook") || HasToken(lower, "silk/") {
+		return .Tablet
+	}
+	if osName == "Android" && !HasToken(lower, "mobile") {
+		return .Tablet
+	}
+	if HasToken(lower, "iphone") || HasToken(lower, "ipod") || HasToken(lower, "mobile") ||
+			HasToken(lower, "windows phone") || osName == "Android" || osName == "iOS" {
+		return .Mobile
+	}
+	if osName == "Windows" || osName == "macOS" || osName == "Linux" || osName == "ChromeOS" {
+		return .Desktop
+	}
+	.Unknown
+}
+
+/// Parses a `User-Agent` string using the default `MAX_UA_BYTES` (4096) input cap.
+pub fun Parse(ua: String) -> UserAgentInfo {
+	ParseWithCap(ua, MAX_UA_BYTES)
+}
+
+/// Parses a `User-Agent` string truncated to at most `maxBytes` bytes.
+pub fun ParseWithCap(ua: String, maxBytes: I64) -> UserAgentInfo {
+	if ua.Len() == 0 || maxBytes <= 0 {
+		return UserAgentInfo.Empty()
+	}
+	let cap = if maxBytes > MAX_UA_BYTES {
+		MAX_UA_BYTES
+	} else {
+		maxBytes
+	}
+	let truncated = ua.Len() > cap
+	let slice = if truncated { ua[0..cap] } else { ua }
+	let lower = bytes.AsciiLowerBytes(bytes.FromStringBytes(slice))
+
+	let botRes = DetectBot(lower, slice)
+	let isBot = botRes.isBot
+	let botName = botRes.name
+	let botVer = botRes.version
+
+	let browserRes = DetectBrowser(lower, slice)
+	var browserName = browserRes.name
+	var browserVersion = browserRes.version
+	if isBot && browserName.Len() == 0 {
+		browserName = botName
+		browserVersion = botVer
+	}
+
+	let engine = DetectEngine(lower, browserName)
+	let osRes = DetectOs(lower, slice)
+	let osName = osRes.name
+	let osVersion = osRes.version
+	let deviceType = DetectDevice(lower, isBot, osName)
+
+	UserAgentInfo{
+		browserName: browserName
+		browserVersion: browserVersion
+		engine: engine
+		osName: osName
+		osVersion: osVersion
+		deviceType: deviceType
+		isBot: isBot
+		botName: botName
+		truncated: truncated
+	}
+}

@@ -1,0 +1,131 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.testing
+
+@Test
+fun TestDesktopBrowsersAndOses(t: ^testing.Test) {
+	let chrome = Parse("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.6367.91 Safari/537.36")
+	t.Equal(chrome.browserName, "Chrome")
+	t.Equal(chrome.browserVersion, "124.0.6367.91")
+	t.Equal(chrome.engine, "Blink")
+	t.Equal(chrome.osName, "Windows")
+	t.Equal(chrome.osVersion, "10")
+	t.Equal(chrome.deviceType.Name(), "Desktop")
+	t.Assert(!chrome.isBot)
+
+	let edge = Parse("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 Edg/124.0.2478.67")
+	t.Equal(edge.browserName, "Edge")
+	t.Equal(edge.browserVersion, "124.0.2478.67")
+	t.Equal(edge.engine, "Blink")
+
+	let opera = Parse("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36 OPR/109.0.0.0")
+	t.Equal(opera.browserName, "Opera")
+	t.Equal(opera.browserVersion, "109.0.0.0")
+	t.Equal(opera.osName, "macOS")
+	t.Equal(opera.osVersion, "10.15.7")
+
+	let brave = Parse("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Brave/122.0.0.0 Safari/537.36")
+	t.Equal(brave.browserName, "Brave")
+	t.Equal(brave.osName, "Linux")
+	t.Equal(brave.deviceType.Name(), "Desktop")
+
+	let ff = Parse("Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:125.0) Gecko/20100101 Firefox/125.0")
+	t.Equal(ff.browserName, "Firefox")
+	t.Equal(ff.browserVersion, "125.0")
+	t.Equal(ff.engine, "Gecko")
+
+	let safari = Parse("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_4_1) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4.1 Safari/605.1.15")
+	t.Equal(safari.browserName, "Safari")
+	t.Equal(safari.browserVersion, "17.4.1")
+	t.Equal(safari.engine, "WebKit")
+	t.Equal(safari.osName, "macOS")
+	t.Equal(safari.osVersion, "14.4.1")
+}
+
+@Test
+fun TestMobileSuperAppsAndHarmonyOs(t: ^testing.Test) {
+	let wechat = Parse("Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.49(0x1800312d)")
+	t.Equal(wechat.browserName, "WeChat")
+	t.Equal(wechat.browserVersion, "8.0.49")
+	t.Equal(wechat.osName, "iOS")
+	t.Equal(wechat.osVersion, "17.4")
+	t.Equal(wechat.deviceType.Name(), "Mobile")
+
+	let alipay = Parse("Mozilla/5.0 (Linux; U; Android 14; zh-cn) AppleWebKit/537.36 Chrome/110.0.0.0 Mobile Safari/537.36 AlipayClient/10.5.80")
+	t.Equal(alipay.browserName, "Alipay")
+	t.Equal(alipay.osName, "Android")
+	t.Equal(alipay.osVersion, "14")
+	t.Equal(alipay.deviceType.Name(), "Mobile")
+
+	let qq = Parse("Mozilla/5.0 (Linux; Android 13; M2012K11AC) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/109.0.5414.118 MQQBrowser/14.9 Mobile Safari/537.36")
+	t.Equal(qq.browserName, "QQBrowser")
+	t.Equal(qq.deviceType.Name(), "Mobile")
+
+	let harmony = Parse("Mozilla/5.0 (Phone; OpenHarmony 5.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36 ArkWeb/4.1.6.1 Mobile")
+	t.Equal(harmony.osName, "HarmonyOS")
+	t.Equal(harmony.osVersion, "5.0")
+	t.Equal(harmony.deviceType.Name(), "Mobile")
+
+	let tablet = Parse("Mozilla/5.0 (Linux; Android 13; SM-X900) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+	t.Equal(tablet.deviceType.Name(), "Tablet")
+
+	let ipad = Parse("Mozilla/5.0 (iPad; CPU OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1")
+	t.Equal(ipad.osName, "iOS")
+	t.Equal(ipad.deviceType.Name(), "Tablet")
+}
+
+@Test
+fun TestCliClientsAndBots(t: ^testing.Test) {
+	let curl = Parse("curl/8.6.0")
+	t.Equal(curl.browserName, "curl")
+	t.Equal(curl.browserVersion, "8.6.0")
+	t.Assert(!curl.isBot)
+
+	let go = Parse("Go-http-client/2.0")
+	t.Equal(go.browserName, "Go-http-client")
+	t.Equal(go.browserVersion, "2.0")
+
+	let py = Parse("python-requests/2.31.0")
+	t.Equal(py.browserName, "python-requests")
+	t.Equal(py.browserVersion, "2.31.0")
+
+	let gbot = Parse("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)")
+	t.Assert(gbot.isBot)
+	t.Equal(gbot.botName, "Googlebot")
+	t.Equal(gbot.deviceType.Name(), "Bot")
+
+	let bing = Parse("Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)")
+	t.Assert(bing.isBot)
+	t.Equal(bing.botName, "Bingbot")
+
+	let baidu = Parse("Mozilla/5.0 (compatible; Baiduspider/2.0; +http://www.baidu.com/search/spider.html)")
+	t.Assert(baidu.isBot)
+	t.Equal(baidu.botName, "Baiduspider")
+
+	let byteSpider = Parse("Mozilla/5.0 (Linux; Android 5.0) AppleWebKit/537.36 (KHTML, like Gecko) Mobile Safari/537.36 (compatible; Bytespider; spider-feedback@bytedance.com)")
+	t.Assert(byteSpider.isBot)
+	t.Equal(byteSpider.botName, "Bytespider")
+
+	let gpt = Parse("Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.0; +https://openai.com/gptbot)")
+	t.Assert(gpt.isBot)
+	t.Equal(gpt.botName, "GPTBot")
+}
+
+@Test
+fun TestEmptyAndHardLengthCap(t: ^testing.Test) {
+	let empty = Parse("")
+	t.Equal(empty.deviceType.Name(), "Unknown")
+	t.Assert(!empty.truncated)
+
+	let sb = StringBuilder.New()
+	var i = 0
+	for i < MAX_UA_BYTES + 200 {
+		sb.AppendByte(b'a')
+		i += 1
+	}
+	sb.Append(" Chrome/124.0.0.0")
+	let huge = Parse(sb.Build())
+	t.Assert(huge.truncated)
+	// Token placed past MAX_UA_BYTES must not be scanned.
+	t.Equal(huge.browserName, "")
+}

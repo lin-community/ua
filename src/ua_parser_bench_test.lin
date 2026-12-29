@@ -1,0 +1,23 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.testing
+
+@Bench
+fun BenchParseChromeDesktop(b: ^testing.Bench) {
+	let ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.6367.91 Safari/537.36"
+	b.SetBytes(ua.Len())
+	b.Iter { =>
+		let info = Parse(ua)
+		b.Keep(info.browserName.Len() + info.osVersion.Len())
+	}
+}
+
+@Bench
+fun BenchParseMobileWeChat(b: ^testing.Bench) {
+	let ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.49(0x1800312d)"
+	b.SetBytes(ua.Len())
+	b.Iter { =>
+		let info = Parse(ua)
+		b.Keep(info.browserName.Len() + info.osVersion.Len())
+	}
+}

@@ -1,0 +1,63 @@
+//! Public data types and constants for `ua-parser`.
+
+/// Hard maximum User-Agent input length scanned (bytes).
+pub const MAX_UA_BYTES: I64 = 4096
+
+/// High-level client device classification.
+pub enum DeviceType {
+	Desktop
+	Mobile
+	Tablet
+	Bot
+	Unknown
+}
+
+def DeviceType {
+	pub fun Name(self) -> String {
+		match self {
+			.Desktop => "Desktop"
+			.Mobile => "Mobile"
+			.Tablet => "Tablet"
+			.Bot => "Bot"
+			.Unknown => "Unknown"
+		}
+	}
+
+	pub fun ToString(self) -> String {
+		self.Name()
+	}
+
+	pub fun Equals(self, other: DeviceType) -> Bool {
+		self.Name() == other.Name()
+	}
+}
+
+/// Structured result of parsing an HTTP `User-Agent` header.
+pub struct UserAgentInfo {
+	pub browserName: String
+	pub browserVersion: String
+	pub engine: String
+	pub osName: String
+	pub osVersion: String
+	pub deviceType: DeviceType
+	pub isBot: Bool
+	pub botName: String
+	pub truncated: Bool
+}
+
+def UserAgentInfo {
+	/// Returns an empty `Unknown` result.
+	pub fun Empty() -> UserAgentInfo {
+		UserAgentInfo{
+			browserName: ""
+			browserVersion: ""
+			engine: ""
+			osName: ""
+			osVersion: ""
+			deviceType: .Unknown
+			isBot: false
+			botName: ""
+			truncated: false
+		}
+	}
+}
