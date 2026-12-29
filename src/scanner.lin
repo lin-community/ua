@@ -27,21 +27,21 @@ fun HasToken(lower: List[U8], needle: String) -> Bool {
 	FindToken(lower, needle) >= 0
 }
 
-fun ExtractVersionAt(raw: String, start: I64, maxLen: I64) -> String {
+fun ExtractVersionAt(raw: List[U8], start: I64, maxLen: I64) -> String {
 	let n = raw.Len()
-	if start >= n {
+	if start < 0 || start >= n {
 		return ""
 	}
 	var i = start
 	// Skip optional separator characters '/', ' ', ':'.
-	for i < n && (raw.ByteAt(i) == b'/' || raw.ByteAt(i) == b' ' || raw.ByteAt(i) == b':') {
+	for i < n && (raw[i] == b'/' || raw[i] == b' ' || raw[i] == b':') {
 		i += 1
 	}
 	let vStart = i
 	let sb = StringBuilder.New()
 	var count = 0
-	for i < n && count < maxLen && IsVersionByte(raw.ByteAt(i)) {
-		let b = raw.ByteAt(i)
+	for i < n && count < maxLen && IsVersionByte(raw[i]) {
+		let b = raw[i]
 		if b == b'_' {
 			sb.AppendByte(b'.')
 		} else {
@@ -61,7 +61,7 @@ fun ExtractVersionAt(raw: String, start: I64, maxLen: I64) -> String {
 	if end <= 0 { "" } else { out[0..end] }
 }
 
-fun ExtractVersionAfter(lower: List[U8], raw: String, token: String) -> String {
+fun ExtractVersionAfter(lower: List[U8], raw: List[U8], token: String) -> String {
 	let idx = FindToken(lower, token)
 	if idx < 0 {
 		return ""
@@ -69,7 +69,7 @@ fun ExtractVersionAfter(lower: List[U8], raw: String, token: String) -> String {
 	ExtractVersionAt(raw, idx + token.Len(), MAX_VERSION_LEN)
 }
 
-fun DetectBot(lower: List[U8], raw: String) -> BotMatch {
+fun DetectBot(lower: List[U8], raw: List[U8]) -> BotMatch {
 	if HasToken(lower, "googlebot") {
 		return BotMatch{
 			isBot: true
@@ -203,7 +203,7 @@ fun DetectBot(lower: List[U8], raw: String) -> BotMatch {
 	BotMatch{ isBot: false; name: ""; version: "" }
 }
 
-fun DetectBrowser(lower: List[U8], raw: String) -> NameVersion {
+fun DetectBrowser(lower: List[U8], raw: List[U8]) -> NameVersion {
 	// Domestic / in-app browsers first (they often embed Chrome/Safari tokens).
 	if HasToken(lower, "micromessenger") {
 		return NameVersion{
@@ -375,7 +375,7 @@ fun MapWindowsVersion(ntVer: String) -> String {
 	ntVer
 }
 
-fun DetectOs(lower: List[U8], raw: String) -> NameVersion {
+fun DetectOs(lower: List[U8], raw: List[U8]) -> NameVersion {
 	if HasToken(lower, "harmonyos") {
 		let v = ExtractVersionAfter(lower, raw, "harmonyos")
 		return NameVersion{ name: "HarmonyOS"; version: v }
@@ -449,6 +449,7 @@ pub fun Parse(ua: String) -> UserAgentInfo {
 }
 
 /// Parses a `User-Agent` string truncated to at most `maxBytes` bytes.
+/// Operates strictly in `O(min(ua.Len(), MAX_UA_BYTES))` time and memory without slicing UTF-8 boundaries.
 pub fun ParseWithCap(ua: String, maxBytes: I64) -> UserAgentInfo {
 	if ua.Len() == 0 || maxBytes <= 0 {
 		return UserAgentInfo.Empty()
@@ -459,15 +460,27 @@ pub fun ParseWithCap(ua: String, maxBytes: I64) -> UserAgentInfo {
 		maxBytes
 	}
 	let truncated = ua.Len() > cap
-	let slice = if truncated { ua[0..cap] } else { ua }
-	let lower = bytes.AsciiLowerBytes(bytes.FromStringBytes(slice))
+	let limit = if truncated { cap } else { ua.Len() }
+	let rawBytes = List[U8].WithCapacity(limit)
+	let lower = List[U8].WithCapacity(limit)
+	var i: I64 = 0
+	for i < limit {
+		let b = ua.ByteAt(i)
+		rawBytes.Push(b)
+		if b >= b'A' && b <= b'Z' {
+			lower.Push(b + 32u8)
+		} else {
+			lower.Push(b)
+		}
+		i += 1
+	}
 
-	let botRes = DetectBot(lower, slice)
+	let botRes = DetectBot(lower, rawBytes)
 	let isBot = botRes.isBot
 	let botName = botRes.name
 	let botVer = botRes.version
 
-	let browserRes = DetectBrowser(lower, slice)
+	let browserRes = DetectBrowser(lower, rawBytes)
 	var browserName = browserRes.name
 	var browserVersion = browserRes.version
 	if isBot && browserName.Len() == 0 {
@@ -476,7 +489,7 @@ pub fun ParseWithCap(ua: String, maxBytes: I64) -> UserAgentInfo {
 	}
 
 	let engine = DetectEngine(lower, browserName)
-	let osRes = DetectOs(lower, slice)
+	let osRes = DetectOs(lower, rawBytes)
 	let osName = osRes.name
 	let osVersion = osRes.version
 	let deviceType = DetectDevice(lower, isBot, osName)

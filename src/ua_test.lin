@@ -2,8 +2,30 @@
 
 import std.testing
 
+fun HasControlChars(s: String) -> Bool {
+	var i: I64 = 0
+	for i < s.Len() {
+		let b = s.ByteAt(i)
+		if b < 0x20u8 || b == 0x7Fu8 {
+			return true
+		}
+		i += 1
+	}
+	false
+}
+
+fun AssertNoControlChars(t: ^testing.Test, info: UserAgentInfo) {
+	t.Assert(!HasControlChars(info.browserName), "browserName must not contain control chars")
+	t.Assert(!HasControlChars(info.browserVersion), "browserVersion must not contain control chars")
+	t.Assert(!HasControlChars(info.engine), "engine must not contain control chars")
+	t.Assert(!HasControlChars(info.osName), "osName must not contain control chars")
+	t.Assert(!HasControlChars(info.osVersion), "osVersion must not contain control chars")
+	t.Assert(!HasControlChars(info.botName), "botName must not contain control chars")
+}
+
 @Test
 fun TestDesktopBrowsersAndOses(t: ^testing.Test) {
+	t.Equal(VERSION, "0.1.1")
 	let chrome = Parse("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.6367.91 Safari/537.36")
 	t.Equal(chrome.browserName, "Chrome")
 	t.Equal(chrome.browserVersion, "124.0.6367.91")
@@ -12,6 +34,7 @@ fun TestDesktopBrowsersAndOses(t: ^testing.Test) {
 	t.Equal(chrome.osVersion, "10")
 	t.Equal(chrome.deviceType.Name(), "Desktop")
 	t.Assert(!chrome.isBot)
+	t.Assert(!chrome.truncated)
 
 	let edge = Parse("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 Edg/124.0.2478.67")
 	t.Equal(edge.browserName, "Edge")
@@ -21,11 +44,13 @@ fun TestDesktopBrowsersAndOses(t: ^testing.Test) {
 	let opera = Parse("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36 OPR/109.0.0.0")
 	t.Equal(opera.browserName, "Opera")
 	t.Equal(opera.browserVersion, "109.0.0.0")
+	t.Equal(opera.engine, "Blink")
 	t.Equal(opera.osName, "macOS")
 	t.Equal(opera.osVersion, "10.15.7")
 
 	let brave = Parse("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Brave/122.0.0.0 Safari/537.36")
 	t.Equal(brave.browserName, "Brave")
+	t.Equal(brave.browserVersion, "122.0.0.0")
 	t.Equal(brave.osName, "Linux")
 	t.Equal(brave.deviceType.Name(), "Desktop")
 
@@ -43,6 +68,123 @@ fun TestDesktopBrowsersAndOses(t: ^testing.Test) {
 }
 
 @Test
+fun TestModernChromeSafariFirefoxEdgeReducedUa(t: ^testing.Test) {
+	// Chrome UA-Reduction desktop (frozen macOS 10_15_7)
+	let ch131 = Parse("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+	t.Equal(ch131.browserName, "Chrome")
+	t.Equal(ch131.browserVersion, "131.0.0.0")
+	t.Equal(ch131.engine, "Blink")
+	t.Equal(ch131.osName, "macOS")
+	t.Assert(ch131.deviceType.Equals(.Desktop))
+
+	// Chrome UA-Reduction Android mobile ("Android 10; K")
+	let chAndroid = Parse("Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.104 Mobile Safari/537.36")
+	t.Equal(chAndroid.browserName, "Chrome")
+	t.Equal(chAndroid.browserVersion, "131.0.6778.104")
+	t.Equal(chAndroid.engine, "Blink")
+	t.Equal(chAndroid.osName, "Android")
+	t.Equal(chAndroid.osVersion, "10")
+	t.Assert(chAndroid.deviceType.Equals(.Mobile))
+
+	// Modern Safari 18 on macOS Sequoia
+	let saf18 = Parse("Mozilla/5.0 (Macintosh; Intel Mac OS X 15_1) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15")
+	t.Equal(saf18.browserName, "Safari")
+	t.Equal(saf18.browserVersion, "18.1")
+	t.Equal(saf18.engine, "WebKit")
+	t.Equal(saf18.osName, "macOS")
+	t.Equal(saf18.osVersion, "15.1")
+
+	// Modern Edge 131 on macOS
+	let edgeMac = Parse("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.2903.70")
+	t.Equal(edgeMac.browserName, "Edge")
+	t.Equal(edgeMac.browserVersion, "131.0.2903.70")
+	t.Equal(edgeMac.engine, "Blink")
+
+	// Modern Firefox 133 on Windows
+	let ff133 = Parse("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0")
+	t.Equal(ff133.browserName, "Firefox")
+	t.Equal(ff133.browserVersion, "133.0")
+	t.Equal(ff133.engine, "Gecko")
+	t.Equal(ff133.osName, "Windows")
+	t.Equal(ff133.osVersion, "10")
+}
+
+@Test
+fun TestIosBrowsersAndTablets(t: ^testing.Test) {
+	// iOS Chrome uses WebKit (CriOS, no Chrome/)
+	let crios = Parse("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1")
+	t.Equal(crios.browserName, "Chrome")
+	t.Equal(crios.browserVersion, "131.0.6778.73")
+	t.Equal(crios.engine, "WebKit")
+	t.Equal(crios.osName, "iOS")
+	t.Equal(crios.osVersion, "18.1")
+	t.Assert(crios.deviceType.Equals(.Mobile))
+
+	// iOS Firefox uses WebKit (FxiOS)
+	let fxios = Parse("Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/132.0 Mobile/15E148 Safari/605.1.15")
+	t.Equal(fxios.browserName, "Firefox")
+	t.Equal(fxios.browserVersion, "132.0")
+	t.Equal(fxios.engine, "WebKit")
+	t.Equal(fxios.osName, "iOS")
+	t.Equal(fxios.osVersion, "17.6")
+
+	// iOS Edge uses WebKit (EdgiOS)
+	let edgios = Parse("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 EdgiOS/130.0.2849.68 Mobile/15E148 Safari/605.1.15")
+	t.Equal(edgios.browserName, "Edge")
+	t.Equal(edgios.browserVersion, "130.0.2849.68")
+	t.Equal(edgios.engine, "WebKit")
+	t.Equal(edgios.osName, "iOS")
+	t.Assert(edgios.deviceType.Equals(.Mobile))
+
+	// iPad Safari -> Tablet
+	let ipad = Parse("Mozilla/5.0 (iPad; CPU OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1")
+	t.Equal(ipad.browserName, "Safari")
+	t.Equal(ipad.browserVersion, "17.2")
+	t.Equal(ipad.osName, "iOS")
+	t.Equal(ipad.osVersion, "17.2")
+	t.Assert(ipad.deviceType.Equals(.Tablet))
+
+	// iPod -> Mobile
+	let ipod = Parse("Mozilla/5.0 (iPod touch; CPU iPhone OS 15_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.0 Mobile/15E148 Safari/604.1")
+	t.Equal(ipod.osName, "iOS")
+	t.Assert(ipod.deviceType.Equals(.Mobile))
+}
+
+@Test
+fun TestAndroidBrowsersAndTablets(t: ^testing.Test) {
+	// Android Edge (EdgA) -> Blink
+	let edga = Parse("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.81 Mobile Safari/537.36 EdgA/131.0.2903.56")
+	t.Equal(edga.browserName, "Edge")
+	t.Equal(edga.browserVersion, "131.0.2903.56")
+	t.Equal(edga.engine, "Blink")
+	t.Equal(edga.osName, "Android")
+	t.Equal(edga.osVersion, "14")
+	t.Assert(edga.deviceType.Equals(.Mobile))
+
+	// Android Firefox -> Gecko
+	let ffAndroid = Parse("Mozilla/5.0 (Android 14; Mobile; rv:132.0) Gecko/132.0 Firefox/132.0")
+	t.Equal(ffAndroid.browserName, "Firefox")
+	t.Equal(ffAndroid.browserVersion, "132.0")
+	t.Equal(ffAndroid.engine, "Gecko")
+	t.Equal(ffAndroid.osName, "Android")
+	t.Assert(ffAndroid.deviceType.Equals(.Mobile))
+
+	// Samsung Browser
+	let samsung = Parse("Mozilla/5.0 (Linux; Android 14; SAMSUNG SM-S928B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/25.0 Chrome/121.0.0.0 Mobile Safari/537.36")
+	t.Equal(samsung.browserName, "Samsung Browser")
+	t.Equal(samsung.browserVersion, "25.0")
+	t.Equal(samsung.engine, "Blink")
+
+	// Android Tablet (no Mobile token) & Kindle Silk Tablet
+	let tablet = Parse("Mozilla/5.0 (Linux; Android 13; SM-X900) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+	t.Equal(tablet.osName, "Android")
+	t.Assert(tablet.deviceType.Equals(.Tablet))
+
+	let silk = Parse("Mozilla/5.0 (Linux; U; Android 11; KFTRWI) AppleWebKit/537.36 (KHTML, like Gecko) Silk/120.0 Safari/537.36")
+	t.Assert(silk.deviceType.Equals(.Tablet))
+}
+
+@Test
 fun TestMobileSuperAppsAndHarmonyOs(t: ^testing.Test) {
 	let wechat = Parse("Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.49(0x1800312d)")
 	t.Equal(wechat.browserName, "WeChat")
@@ -53,29 +195,87 @@ fun TestMobileSuperAppsAndHarmonyOs(t: ^testing.Test) {
 
 	let alipay = Parse("Mozilla/5.0 (Linux; U; Android 14; zh-cn) AppleWebKit/537.36 Chrome/110.0.0.0 Mobile Safari/537.36 AlipayClient/10.5.80")
 	t.Equal(alipay.browserName, "Alipay")
+	t.Equal(alipay.browserVersion, "10.5.80")
 	t.Equal(alipay.osName, "Android")
 	t.Equal(alipay.osVersion, "14")
 	t.Equal(alipay.deviceType.Name(), "Mobile")
 
 	let qq = Parse("Mozilla/5.0 (Linux; Android 13; M2012K11AC) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/109.0.5414.118 MQQBrowser/14.9 Mobile Safari/537.36")
 	t.Equal(qq.browserName, "QQBrowser")
+	t.Equal(qq.browserVersion, "14.9")
+	t.Equal(qq.engine, "Blink")
 	t.Equal(qq.deviceType.Name(), "Mobile")
+
+	let ding = Parse("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/114.0.0.0 Mobile Safari/537.36 DingTalk/7.5.10")
+	t.Equal(ding.browserName, "DingTalk")
+	t.Equal(ding.browserVersion, "7.5.10")
 
 	let harmony = Parse("Mozilla/5.0 (Phone; OpenHarmony 5.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36 ArkWeb/4.1.6.1 Mobile")
 	t.Equal(harmony.osName, "HarmonyOS")
 	t.Equal(harmony.osVersion, "5.0")
 	t.Equal(harmony.deviceType.Name(), "Mobile")
 
-	let tablet = Parse("Mozilla/5.0 (Linux; Android 13; SM-X900) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
-	t.Equal(tablet.deviceType.Name(), "Tablet")
-
-	let ipad = Parse("Mozilla/5.0 (iPad; CPU OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1")
-	t.Equal(ipad.osName, "iOS")
-	t.Equal(ipad.deviceType.Name(), "Tablet")
+	let harmony2 = Parse("Mozilla/5.0 (Linux; HarmonyOS 4.2; HUAWEI ALN-AL00) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Mobile Safari/537.36")
+	t.Equal(harmony2.osName, "HarmonyOS")
+	t.Equal(harmony2.osVersion, "4.2")
 }
 
 @Test
-fun TestCliClientsAndBots(t: ^testing.Test) {
+fun TestLegacyAndNicheBrowsers(t: ^testing.Test) {
+	// IE 11 Trident
+	let ie11 = Parse("Mozilla/5.0 (Windows NT 6.3; Trident/7.0; rv:11.0) like Gecko")
+	t.Equal(ie11.browserName, "Internet Explorer")
+	t.Equal(ie11.browserVersion, "11.0")
+	t.Equal(ie11.engine, "Trident")
+	t.Equal(ie11.osName, "Windows")
+	t.Equal(ie11.osVersion, "8.1")
+
+	// IE 10 MSIE
+	let ie10 = Parse("Mozilla/5.0 (compatible; MSIE 10.0; Windows NT 6.1; Trident/6.0)")
+	t.Equal(ie10.browserName, "Internet Explorer")
+	t.Equal(ie10.browserVersion, "10.0")
+	t.Equal(ie10.engine, "Trident")
+	t.Equal(ie10.osVersion, "7")
+
+	// Presto Opera
+	let presto = Parse("Opera/9.80 (Windows NT 6.0) Presto/2.12.388 Version/12.18")
+	t.Equal(presto.browserName, "Opera")
+	t.Equal(presto.engine, "Presto")
+	t.Equal(presto.osVersion, "Vista")
+
+	// Vivaldi & UCBrowser & Brave without slash
+	let viv = Parse("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36 Vivaldi/6.8.3381.46")
+	t.Equal(viv.browserName, "Vivaldi")
+	t.Equal(viv.browserVersion, "6.8.3381.46")
+	t.Equal(viv.engine, "Blink")
+
+	let uc = Parse("Mozilla/5.0 (Linux; U; Android 12) AppleWebKit/537.36 Mobile UCBrowser/15.5.0.1234 Safari/537.36")
+	t.Equal(uc.browserName, "UCBrowser")
+	t.Equal(uc.browserVersion, "15.5.0.1234")
+
+	let braveNoSlash = Parse("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Brave Chrome/124.0.0.0 Safari/537.36")
+	t.Equal(braveNoSlash.browserName, "Brave")
+	t.Equal(braveNoSlash.browserVersion, "124.0.0.0")
+}
+
+@Test
+fun TestOsMappingsChromeOsAndWindowsPhone(t: ^testing.Test) {
+	t.Equal(Parse("Mozilla/5.0 (Windows NT 6.2; Win64; x64) Chrome/100.0").osVersion, "8")
+	t.Equal(Parse("Mozilla/5.0 (Windows NT 5.1) Firefox/52.0").osVersion, "XP")
+	t.Equal(Parse("Mozilla/5.0 (Windows) Safari/537.36").osName, "Windows")
+
+	let wp = Parse("Mozilla/5.0 (Windows Phone 10.0; Android 6.0.1; Microsoft; Lumia 950) AppleWebKit/537.36 Chrome/52.0 Mobile Safari/537.36")
+	t.Equal(wp.osName, "Windows Phone")
+	t.Equal(wp.osVersion, "10.0")
+	t.Assert(wp.deviceType.Equals(.Mobile))
+
+	let cros = Parse("Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36")
+	t.Equal(cros.osName, "ChromeOS")
+	t.Assert(cros.deviceType.Equals(.Desktop))
+}
+
+@Test
+fun TestCliClientsAndHttpLibraries(t: ^testing.Test) {
 	let curl = Parse("curl/8.6.0")
 	t.Equal(curl.browserName, "curl")
 	t.Equal(curl.browserVersion, "8.6.0")
@@ -89,10 +289,28 @@ fun TestCliClientsAndBots(t: ^testing.Test) {
 	t.Equal(py.browserName, "python-requests")
 	t.Equal(py.browserVersion, "2.31.0")
 
+	let wget = Parse("Wget/1.21.4 (linux-gnu)")
+	t.Equal(wget.browserName, "Wget")
+	t.Equal(wget.browserVersion, "1.21.4")
+	t.Equal(wget.osName, "Linux")
+
+	let pm = Parse("PostmanRuntime/7.39.0")
+	t.Equal(pm.browserName, "Postman")
+	t.Equal(pm.browserVersion, "7.39.0")
+
+	let ok = Parse("okhttp/4.12.0")
+	t.Equal(ok.browserName, "okhttp")
+	t.Equal(ok.browserVersion, "4.12.0")
+}
+
+@Test
+fun TestSearchAndAiBots(t: ^testing.Test) {
 	let gbot = Parse("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)")
 	t.Assert(gbot.isBot)
 	t.Equal(gbot.botName, "Googlebot")
-	t.Equal(gbot.deviceType.Name(), "Bot")
+	t.Equal(gbot.browserName, "Googlebot")
+	t.Equal(gbot.browserVersion, "2.1")
+	t.Assert(gbot.deviceType.Equals(.Bot))
 
 	let bing = Parse("Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)")
 	t.Assert(bing.isBot)
@@ -105,27 +323,212 @@ fun TestCliClientsAndBots(t: ^testing.Test) {
 	let byteSpider = Parse("Mozilla/5.0 (Linux; Android 5.0) AppleWebKit/537.36 (KHTML, like Gecko) Mobile Safari/537.36 (compatible; Bytespider; spider-feedback@bytedance.com)")
 	t.Assert(byteSpider.isBot)
 	t.Equal(byteSpider.botName, "Bytespider")
+	t.Assert(byteSpider.deviceType.Equals(.Bot))
 
 	let gpt = Parse("Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.0; +https://openai.com/gptbot)")
 	t.Assert(gpt.isBot)
 	t.Equal(gpt.botName, "GPTBot")
+
+	let claude = Parse("Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)")
+	t.Assert(claude.isBot)
+	t.Equal(claude.botName, "ClaudeBot")
+
+	t.Equal(Parse("Mozilla/5.0 (compatible; YandexBot/3.0)").botName, "YandexBot")
+	t.Equal(Parse("DuckDuckBot/1.1").botName, "DuckDuckBot")
+	t.Equal(
+		Parse("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.1.1 Safari/605.1.15 (Applebot/0.1)").botName,
+		"Applebot",
+	)
+	t.Equal(Parse("Mozilla/5.0 (compatible; PetalBot;+https://webmaster.petalsearch.com)").botName, "PetalBot")
+	t.Equal(Parse("Sogou web spider/4.0").botName, "SogouSpider")
+	t.Equal(Parse("Mozilla/5.0 (compatible; 360Spider)").botName, "360Spider")
 }
 
 @Test
-fun TestEmptyAndHardLengthCap(t: ^testing.Test) {
-	let empty = Parse("")
-	t.Equal(empty.deviceType.Name(), "Unknown")
-	t.Assert(!empty.truncated)
+fun TestSocialAndGenericBots(t: ^testing.Test) {
+	t.Equal(Parse("Twitterbot/1.0").botName, "Twitterbot")
+	t.Equal(Parse("facebookexternalhit/1.1").botName, "facebookexternalhit")
+	t.Equal(Parse("Slackbot-LinkExpanding 1.0").botName, "Slackbot")
+	t.Equal(Parse("Mozilla/5.0 (compatible; Discordbot/2.0)").botName, "Discordbot")
+	t.Equal(Parse("TelegramBot (like TwitterBot)").botName, "Twitterbot")
+	t.Equal(Parse("TelegramBot/1.0").botName, "TelegramBot")
+	t.Equal(Parse("LinkedInBot/1.0").botName, "LinkedInBot")
 
+	let generic1 = Parse("CustomCrawler/3.2 (+https://example.invalid)")
+	t.Assert(generic1.isBot)
+	t.Equal(generic1.botName, "GenericBot")
+	t.Assert(generic1.deviceType.Equals(.Bot))
+
+	let generic2 = Parse("MyCustomBot/1.0")
+	t.Assert(generic2.isBot)
+	t.Equal(generic2.botName, "GenericBot")
+}
+
+@Test
+fun TestEmptyUnknownAndCustomCaps(t: ^testing.Test) {
+	let empty = Parse("")
+	t.Equal(empty.deviceType.ToString(), "Unknown")
+	t.Assert(empty.deviceType.Equals(.Unknown))
+	t.Assert(!empty.truncated)
+	t.Equal(empty.browserName, "")
+
+	let zeroCap = ParseWithCap("curl/8.6.0", 0)
+	t.Equal(zeroCap.browserName, "")
+	let negCap = ParseWithCap("curl/8.6.0", -10)
+	t.Equal(negCap.browserName, "")
+
+	// Small custom cap truncates token cleanly
+	let shortCap = ParseWithCap("Mozilla/5.0 Chrome/124.0.0.0", 12)
+	t.Assert(shortCap.truncated)
+	t.Equal(shortCap.browserName, "")
+
+	// Cap larger than MAX_UA_BYTES is clamped to MAX_UA_BYTES
+	let overCap = ParseWithCap("curl/8.6.0", MAX_UA_BYTES * 4)
+	t.Assert(!overCap.truncated)
+	t.Equal(overCap.browserName, "curl")
+}
+
+@Test
+fun TestOversizedDoSBoundedInput(t: ^testing.Test) {
+	// 128 KiB hostile payload with decoy tokens after MAX_UA_BYTES
 	let sb = StringBuilder.New()
-	var i = 0
-	for i < MAX_UA_BYTES + 200 {
-		sb.AppendByte(b'a')
+	var i: I64 = 0
+	for i < MAX_UA_BYTES + 128 * 1024 {
+		sb.AppendByte(b'(')
 		i += 1
 	}
-	sb.Append(" Chrome/124.0.0.0")
+	sb.Append(" Chrome/124.0.0.0 Googlebot/2.1")
 	let huge = Parse(sb.Build())
 	t.Assert(huge.truncated)
-	// Token placed past MAX_UA_BYTES must not be scanned.
 	t.Equal(huge.browserName, "")
+	t.Assert(!huge.isBot)
+	AssertNoControlChars(t, huge)
+
+	// Token straddling MAX_UA_BYTES boundary is cleanly truncated
+	let sb2 = StringBuilder.New()
+	i = 0
+	for i < MAX_UA_BYTES - 4 {
+		sb2.AppendByte(b'x')
+		i += 1
+	}
+	sb2.Append("Chrome/124.0.0.0")
+	let straddle = Parse(sb2.Build())
+	t.Assert(straddle.truncated)
+	t.Equal(straddle.browserName, "")
+}
+
+@Test
+fun TestControlCharsAndHeaderInjectionDefense(t: ^testing.Test) {
+	// Embedded NUL, CR, LF, TAB, ESC, DEL around and inside tokens
+	let hostile1 = "\0\x01Mozilla/5.0 (Windows NT 10.0\r\nX-Injected: evil) AppleWebKit/537.36 Chrome/125.0.0.0\r\n\x7F"
+	let r1 = Parse(hostile1)
+	t.Equal(r1.browserName, "Chrome")
+	t.Equal(r1.browserVersion, "125.0.0.0")
+	t.Equal(r1.osName, "Windows")
+	t.Equal(r1.osVersion, "10")
+	AssertNoControlChars(t, r1)
+
+	// Control char breaking version immediately after '/'
+	let hostile2 = "Chrome/\r\n125.0.0.0 Safari/537.36"
+	let r2 = Parse(hostile2)
+	t.Equal(r2.browserName, "Chrome")
+	t.Equal(r2.browserVersion, "")
+	AssertNoControlChars(t, r2)
+
+	// NUL byte inside token prevents match
+	let hostile3 = "Chr\0ome/125.0.0.0"
+	let r3 = Parse(hostile3)
+	t.Equal(r3.browserName, "")
+	AssertNoControlChars(t, r3)
+
+	// Pure control bytes string
+	let hostile4 = "\0\x01\x02\x07\x08\x0B\x0C\x1B\x7F"
+	let r4 = Parse(hostile4)
+	t.Assert(r4.deviceType.Equals(.Unknown))
+	AssertNoControlChars(t, r4)
+}
+
+@Test
+fun TestMultibyteUtf8TruncationBoundary(t: ^testing.Test) {
+	// 3-byte CJK chars ("中" = 3 bytes) -> 4096 % 3 == 1, cutting mid-codepoint!
+	let sb = StringBuilder.New()
+	var i: I64 = 0
+	for i < 1400 {
+		sb.Append("中")
+		i += 1
+	}
+	sb.Append(" Chrome/130.0.0.0")
+	let r1 = Parse(sb.Build())
+	t.Assert(r1.truncated)
+	t.Equal(r1.browserName, "")
+	AssertNoControlChars(t, r1)
+
+	// 4-byte emoji prefix followed by valid browser inside cap
+	let r2 = Parse("🚀🚀🚀 Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile Safari/604.1")
+	t.Assert(!r2.truncated)
+	t.Equal(r2.browserName, "Safari")
+	t.Equal(r2.browserVersion, "18.0")
+	t.Equal(r2.osName, "iOS")
+	t.Equal(r2.osVersion, "18.0")
+	AssertNoControlChars(t, r2)
+}
+
+@Test
+fun TestVersionExtractionBoundaries(t: ^testing.Test) {
+	// Version longer than MAX_VERSION_LEN (32) is capped cleanly
+	let longVer = Parse("Chrome/1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16.17.18.19.20")
+	t.Equal(longVer.browserName, "Chrome")
+	t.Assert(longVer.browserVersion.Len() <= 32, "version length capped at 32")
+
+	// Trailing dots/underscores stripped; only dots -> empty version
+	let trailing = Parse("curl/8_7_1___")
+	t.Equal(trailing.browserName, "curl")
+	t.Equal(trailing.browserVersion, "8.7.1")
+
+	let onlyDots = Parse("curl/....")
+	t.Equal(onlyDots.browserName, "curl")
+	t.Equal(onlyDots.browserVersion, "")
+}
+
+fun UaWorker(salt: I64) -> Bool {
+	let samples: List[String] = [
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+		"Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Version/18.1 Mobile Safari/604.1",
+		"Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+		"curl/8.6.0",
+	]
+	var i: I64 = 0
+	for i < 80 {
+		let idx = (i + salt) % samples.Len()
+		let res = Parse(samples[idx])
+		if idx == 0 && res.browserName != "Chrome" {
+			return false
+		}
+		if idx == 1 && res.browserName != "Safari" {
+			return false
+		}
+		if idx == 2 && !res.isBot {
+			return false
+		}
+		if idx == 3 && res.browserName != "curl" {
+			return false
+		}
+		i += 1
+	}
+	true
+}
+
+@Test
+fun TestConcurrentUaParsingRace(t: ^testing.Test) {
+	let tasks: List[Task[Bool]] = []
+	var w: I64 = 0
+	for w < 4 {
+		tasks.Push(spawn UaWorker(w))
+		w += 1
+	}
+	var i: I64 = 0
+	for i < tasks.Len() {
+		t.Assert(tasks[i].Join(), "concurrent ua worker " + i.ToString())
+		i += 1
+	}
 }
