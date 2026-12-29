@@ -1,4 +1,4 @@
-//! Public data types and constants for `ua-parser`.
+//! Public data types and constants for `ua`.
 
 /// Hard maximum User-Agent input length scanned (bytes).
 pub const MAX_UA_BYTES: I64 = 4096

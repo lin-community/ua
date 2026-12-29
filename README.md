@@ -1,4 +1,4 @@
-# ua-parser
+# ua
 
 English | [简体中文](README.zh-CN.md)
 
@@ -19,9 +19,9 @@ Zero-ReDoS linear-time `O(n)` User-Agent parser for Lin, built on [`lin-communit
 ## Usage
 
 ```lin
-import ua_parser
+import ua
 
-let info = ua_parser.Parse("Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 MicroMessenger/8.0.49")
+let info = ua.Parse("Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 MicroMessenger/8.0.49")
 // info.browserName == "WeChat", info.osName == "iOS", info.deviceType == .Mobile
 ```
 
