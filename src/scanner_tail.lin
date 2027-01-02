@@ -1,0 +1,203 @@
+//! Single-pass linear-time `O(n)` ASCII byte scanner (`n`..`z` dispatch).
+
+@Inline
+@NoGC
+fun MatchTail2CINZ(raw: Slice[U8], limit: I64, pos: I64, needle: Slice[U8]) -> Bool {
+	let nlen = needle.Len()
+	if pos + nlen > limit {
+		return false
+	}
+	var k: I64 = 2
+	for k < nlen {
+		let b = raw[pos + k]
+		let lo = if b >= b'A' && b <= b'Z' { b + 32u8 } else { b }
+		if lo != needle[k] {
+			return false
+		}
+		k += 1
+	}
+	true
+}
+
+def ScanState {
+	@NoGC
+	fun ScanLetterNZ(var self, raw: Slice[U8], limit: I64, i: I64, c: U8, b1: U8) -> I64 {
+		match c {
+			b'o' => {
+				// opr/, opera/, openharmony, okhttp
+				if b1 == b'p' {
+					if 14 < self.browserKind && MatchTail2CINZ(raw, limit, i, "opr/".Bytes()) {
+						self.browserKind = 14
+						self.browserPos = i as I32
+						return i + 3
+					} else if 15 < self.browserKind && MatchTail2CINZ(raw, limit, i, "opera/".Bytes()) {
+						self.browserKind = 15
+						self.browserPos = i as I32
+						return i + 5
+					} else if 2 < self.osKind && MatchTail2CINZ(raw, limit, i, "openharmony".Bytes()) {
+						self.osKind = 2
+						self.osPos = i as I32
+						return i + 10
+					}
+				} else if b1 == b'k' && 10 < self.browserKind && MatchTail2CINZ(raw, limit, i, "okhttp".Bytes()) {
+					self.browserKind = 10
+					self.browserPos = i as I32
+					return i + 5
+				}
+			}
+			b'p' => {
+				// presto/, playbook, postmanruntime, python-requests, petalbot
+				if b1 == b'r' && (self.flags & FLAG_PRESTO) == 0u32 &&
+						MatchTail2CINZ(raw, limit, i, "presto/".Bytes()) {
+					self.flags = self.flags | FLAG_PRESTO
+					return i + 6
+				} else if b1 == b'l' && (self.flags & FLAG_TABLET) == 0u32 &&
+						MatchTail2CINZ(raw, limit, i, "playbook".Bytes()) {
+					self.flags = self.flags | FLAG_TABLET
+					return i + 7
+				} else if b1 == b'o' && 9 < self.browserKind && MatchTail2CINZ(raw, limit, i, "postmanruntime".Bytes()) {
+					self.browserKind = 9
+					self.browserPos = i as I32
+					return i + 13
+				} else if b1 == b'y' && 7 < self.browserKind && MatchTail2CINZ(raw, limit, i, "python-requests".Bytes()) {
+					self.browserKind = 7
+					self.browserPos = i as I32
+					return i + 14
+				} else if b1 == b'e' && 10 < self.botKind && MatchTail2CINZ(raw, limit, i, "petalbot".Bytes()) {
+					self.botKind = 10
+					self.botPos = i as I32
+					return i + 7
+				}
+			}
+			b'q' => {
+				// qqbrowser
+				if b1 == b'q' && 3 < self.browserKind && MatchTail2CINZ(raw, limit, i, "qqbrowser".Bytes()) {
+					self.browserKind = 3
+					self.browserPos = i as I32
+					return i + 8
+				}
+			}
+			b's' => {
+				// safari/, samsungbrowser/, silk/, spider, slackbot, sogou
+				if b1 == b'a' {
+					if 25 < self.browserKind && MatchTail2CINZ(raw, limit, i, "safari/".Bytes()) {
+						self.browserKind = 25
+						self.browserPos = i as I32
+						return i + 6
+					} else if 19 < self.browserKind && MatchTail2CINZ(raw, limit, i, "samsungbrowser/".Bytes()) {
+						self.browserKind = 19
+						self.browserPos = i as I32
+						return i + 14
+					}
+				} else if b1 == b'i' && (self.flags & FLAG_TABLET) == 0u32 &&
+						MatchTail2CINZ(raw, limit, i, "silk/".Bytes()) {
+					self.flags = self.flags | FLAG_TABLET
+					return i + 4
+				} else if b1 == b'p' && 19 < self.botKind && MatchTail2CINZ(raw, limit, i, "spider".Bytes()) {
+					self.botKind = 19
+					self.botPos = i as I32
+					return i + 5
+				} else if b1 == b'l' && 15 < self.botKind && MatchTail2CINZ(raw, limit, i, "slackbot".Bytes()) {
+					self.botKind = 15
+					self.botPos = i as I32
+					return i + 7
+				} else if b1 == b'o' && 11 < self.botKind && MatchTail2CINZ(raw, limit, i, "sogou".Bytes()) {
+					self.botKind = 11
+					self.botPos = i as I32
+					return i + 4
+				}
+			}
+			b't' => {
+				// trident/, tablet, twitterbot, telegrambot
+				if b1 == b'r' &&
+						((self.flags & FLAG_TRIDENT) == 0u32 || 27 < self.browserKind) &&
+						MatchTail2CINZ(raw, limit, i, "trident/".Bytes()) {
+					self.flags = self.flags | FLAG_TRIDENT
+					if 27 < self.browserKind {
+						self.browserKind = 27
+						self.browserPos = i as I32
+					}
+					return i + 7
+				} else if b1 == b'a' && (self.flags & FLAG_TABLET) == 0u32 &&
+						MatchTail2CINZ(raw, limit, i, "tablet".Bytes()) {
+					self.flags = self.flags | FLAG_TABLET
+					return i + 5
+				} else if b1 == b'w' && 13 < self.botKind && MatchTail2CINZ(raw, limit, i, "twitterbot".Bytes()) {
+					self.botKind = 13
+					self.botPos = i as I32
+					return i + 9
+				} else if b1 == b'e' && 17 < self.botKind && MatchTail2CINZ(raw, limit, i, "telegrambot".Bytes()) {
+					self.botKind = 17
+					self.botPos = i as I32
+					return i + 10
+				}
+			}
+			b'u' => {
+				// ucbrowser/, ubuntu
+				if b1 == b'c' && 20 < self.browserKind && MatchTail2CINZ(raw, limit, i, "ucbrowser/".Bytes()) {
+					self.browserKind = 20
+					self.browserPos = i as I32
+					return i + 9
+				} else if b1 == b'b' && 10 < self.osKind && MatchTail2CINZ(raw, limit, i, "ubuntu".Bytes()) {
+					self.osKind = 10
+					self.osPos = i as I32
+					return i + 5
+				}
+			}
+			b'v' => {
+				// version/, vivaldi/
+				if b1 == b'e' && self.versionPos < 0 && MatchTail2CINZ(raw, limit, i, "version/".Bytes()) {
+					self.versionPos = i as I32
+					return i + 7
+				} else if b1 == b'i' && 18 < self.browserKind && MatchTail2CINZ(raw, limit, i, "vivaldi/".Bytes()) {
+					self.browserKind = 18
+					self.browserPos = i as I32
+					return i + 7
+				}
+			}
+			b'w' => {
+				// windows (phone / nt / plain), wget/
+				if b1 == b'i' && (raw[i + 2] | 0x20u8) == b'n' &&
+						(raw[i + 3] | 0x20u8) == b'd' &&
+						MatchTail2CINZ(raw, limit, i, "windows".Bytes()) {
+					if i + 13 <= limit && raw[i + 7] == b' ' &&
+							(raw[i + 8] | 0x20u8) == b'p' && (raw[i + 9] | 0x20u8) == b'h' &&
+							MatchTail2CINZ(raw, limit, i + 8, "phone".Bytes()) {
+						self.flags = self.flags | FLAG_MOBILE_DEV
+						if 3 < self.osKind {
+							self.osKind = 3
+							self.osPos = i as I32
+						}
+						return i + 12
+					} else if 4 < self.osKind && i + 11 <= limit && raw[i + 7] == b' ' &&
+							(raw[i + 8] | 0x20u8) == b'n' && (raw[i + 9] | 0x20u8) == b't' &&
+							raw[i + 10] == b' ' {
+						self.osKind = 4
+						self.osPos = i as I32
+						return i + 10
+					} else {
+						if 5 < self.osKind {
+							self.osKind = 5
+							self.osPos = i as I32
+						}
+						return i + 6
+					}
+				} else if b1 == b'g' && 8 < self.browserKind && MatchTail2CINZ(raw, limit, i, "wget/".Bytes()) {
+					self.browserKind = 8
+					self.browserPos = i as I32
+					return i + 4
+				}
+			}
+			b'y' => {
+				// yandexbot
+				if b1 == b'a' && 7 < self.botKind && MatchTail2CINZ(raw, limit, i, "yandexbot".Bytes()) {
+					self.botKind = 7
+					self.botPos = i as I32
+					return i + 8
+				}
+			}
+			_ => {}
+		}
+		i
+	}
+}

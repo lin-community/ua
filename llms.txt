@@ -1,9 +1,9 @@
 # lin-community/ua
 
-Zero-ReDoS linear-time `O(min(n, MAX_UA_BYTES))` pure-Lin User-Agent parser (`v0.1.2`, `Lin >= 0.22.0-rc.1`).
+Zero-ReDoS linear-time `O(min(n, MAX_UA_BYTES))` pure-Lin User-Agent parser (`v0.1.4`, `Lin >= 0.22.0`).
 
 ## Key Public API (`import ua`)
-- `VERSION: String` (`"0.1.2"`)
+- `VERSION: String` (`"0.1.4"`)
 - `MAX_UA_BYTES: I64` (`4096`)
 - `DeviceType`: `.Desktop`, `.Mobile`, `.Tablet`, `.Bot`, `.Unknown` (`Name()`, `ToString()`, `Equals(other)`)
 - `UserAgentInfo`: `{ browserName, browserVersion, engine, osName, osVersion, deviceType, isBot, botName, truncated }` + `UserAgentInfo.Empty()`

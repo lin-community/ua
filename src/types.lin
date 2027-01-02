@@ -1,7 +1,7 @@
 //! Public data types and constants for `ua`.
 
 /// Package version synchronized with `lin.toml`.
-pub const VERSION: String = "0.1.2"
+pub const VERSION: String = "0.1.4"
 
 /// Hard maximum User-Agent input length scanned (bytes).
 pub const MAX_UA_BYTES: I64 = 4096

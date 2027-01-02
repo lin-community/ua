@@ -1,0 +1,136 @@
+//! Internal scanner state, bit flags, ASCII matching, and bounded version extraction.
+
+const MAX_VERSION_LEN: I64 = 32
+
+// Engine & device bit flags set in a single pass.
+const FLAG_TRIDENT: U32 = 1u32 << 0u32
+const FLAG_MSIE: U32 = 1u32 << 1u32
+const FLAG_PRESTO: U32 = 1u32 << 2u32
+const FLAG_GECKO: U32 = 1u32 << 3u32
+const FLAG_FIREFOX: U32 = 1u32 << 4u32
+const FLAG_APPLEWEBKIT: U32 = 1u32 << 5u32
+const FLAG_CHROME: U32 = 1u32 << 6u32
+const FLAG_TABLET: U32 = 1u32 << 7u32
+const FLAG_MOBILE_WORD: U32 = 1u32 << 8u32
+const FLAG_MOBILE_DEV: U32 = 1u32 << 9u32
+
+const PRIO_NONE: I32 = 100
+
+struct ScanState {
+	botKind: I32
+	botPos: I32
+	browserKind: I32
+	browserPos: I32
+	osKind: I32
+	osPos: I32
+	versionPos: I32
+	chromePos: I32
+	cpuIphoneOsPos: I32
+	cpuOsPos: I32
+	flags: U32
+}
+
+struct BotMatch {
+	isBot: Bool
+	name: String
+	version: String
+}
+
+struct NameVersion {
+	name: String
+	version: String
+}
+
+@Inline
+@NoGC
+fun IsVersionByte(b: U8) -> Bool {
+	(b >= b'0' && b <= b'9') || b == b'.' || b == b'_'
+}
+
+/// Finds the first ASCII-case-insensitive occurrence of lowercase `needle` in `raw[0..limit]`.
+@NoGC
+fun FindAsciiCI(raw: Slice[U8], limit: I64, needle: Slice[U8]) -> I64 {
+	let nlen = needle.Len()
+	if nlen == 0 {
+		return 0
+	}
+	if nlen > limit {
+		return -1
+	}
+	let first = needle[0]
+	let end = limit - nlen
+	var i: I64 = 0
+	for i <= end {
+		if ToLowerAscii(raw[i]) == first {
+			var k: I64 = 1
+			for k < nlen && ToLowerAscii(raw[i + k]) == needle[k] {
+				k += 1
+			}
+			if k == nlen {
+				return i
+			}
+		}
+		i += 1
+	}
+	-1
+}
+
+/// Extracts a bounded version string starting at `start` within `raw[0..limit]`.
+/// Uses zero-copy `ua.Slice` when no `_ -> .` normalization is needed, and a 32B stack buffer otherwise.
+fun ExtractVersionAt(ua: String, raw: Slice[U8], limit: I64, start: I64, maxLen: I64) -> String {
+	if start < 0 || start >= limit {
+		return ""
+	}
+	var i = start
+	for i < limit && (raw[i] == b'/' || raw[i] == b' ' || raw[i] == b':') {
+		i += 1
+	}
+	let vStart = i
+	var count: I64 = 0
+	var hasUnderscore = false
+	for i < limit && count < maxLen && IsVersionByte(raw[i]) {
+		if raw[i] == b'_' {
+			hasUnderscore = true
+		}
+		i += 1
+		count += 1
+	}
+	var vEnd = i
+	for vEnd > vStart && (raw[vEnd - 1] == b'.' || raw[vEnd - 1] == b'_') {
+		vEnd -= 1
+	}
+	if vEnd <= vStart {
+		return ""
+	}
+	if !hasUnderscore {
+		return ua.Slice(vStart, vEnd)
+	}
+	let vLen = vEnd - vStart
+	if vLen <= 32 {
+		var buf: Array[U8, 32] = Array.Zero()
+		var k: I64 = 0
+		for k < vLen {
+			let b = raw[vStart + k]
+			buf[k] = if b == b'_' { b'.' } else { b }
+			k += 1
+		}
+		return String.FromBytes(buf.AsSlice()[0..vLen])
+	}
+	let sb = StringBuilder.WithCapacity(vLen)
+	var k: I64 = 0
+	for k < vLen {
+		let b = raw[vStart + k]
+		sb.AppendByte(if b == b'_' { b'.' } else { b })
+		k += 1
+	}
+	sb.Build()
+}
+
+fun ExtractVersionAfterCI(ua: String, raw: Slice[U8], limit: I64, token: String) -> String {
+	let needle = token.Bytes()
+	let idx = FindAsciiCI(raw, limit, needle)
+	if idx < 0 {
+		return ""
+	}
+	ExtractVersionAt(ua, raw, limit, idx + needle.Len(), MAX_VERSION_LEN)
+}

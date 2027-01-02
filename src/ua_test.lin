@@ -25,7 +25,7 @@ fun AssertNoControlChars(t: ^testing.Test, info: UserAgentInfo) {
 
 @Test
 fun TestDesktopBrowsersAndOses(t: ^testing.Test) {
-	t.Equal(VERSION, "0.1.2")
+	t.Equal(VERSION, "0.1.4")
 	let chrome = Parse("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.6367.91 Safari/537.36")
 	t.Equal(chrome.browserName, "Chrome")
 	t.Equal(chrome.browserVersion, "124.0.6367.91")

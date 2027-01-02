@@ -1,6 +1,6 @@
 [package]
 name = "ua"
-version = "0.1.3"
+version = "0.1.4"
 lin = ">=0.22.0"
 entry = "src"
 description = "Zero-ReDoS linear-time O(n) User-Agent parser identifying browsers, engines, OSes, device types, CLI HTTP clients, and bots with a hard MAX_UA_BYTES cap."

@@ -1,56 +1,45 @@
-//! Single-pass linear-time `O(n)` ASCII byte scanner for HTTP `User-Agent` strings.
+//! Single-pass linear-time `O(n)` ASCII byte scanner (`a`..`m` dispatch + 2-byte prefix filter).
 
-const MAX_VERSION_LEN: I64 = 32
+// Bit `(b1 - b'a')` in `SECOND_MASK[c - b'a']` is 1 iff `(c, b1)` starts a known UA token.
+const SECOND_MASK: Array[U32, 26] = [
+	0x0000A800u32, 0x01024101u32, 0x00128880u32, 0x00100100u32, 0x00000008u32, 0x00800101u32,
+	0x0000C010u32, 0x00000001u32, 0x00008000u32, 0x00000000u32, 0x00000100u32, 0x00000100u32,
+	0x00044101u32, 0x00000000u32, 0x00008400u32, 0x01024810u32, 0x00010000u32, 0x00000000u32,
+	0x0000C901u32, 0x00420011u32, 0x00000006u32, 0x00000110u32, 0x00000140u32, 0x00000000u32,
+	0x00000001u32, 0x00000000u32,
+]
 
-// Engine & device bit flags set in a single pass.
-const FLAG_TRIDENT: U32 = 1u32 << 0u32
-const FLAG_MSIE: U32 = 1u32 << 1u32
-const FLAG_PRESTO: U32 = 1u32 << 2u32
-const FLAG_GECKO: U32 = 1u32 << 3u32
-const FLAG_FIREFOX: U32 = 1u32 << 4u32
-const FLAG_APPLEWEBKIT: U32 = 1u32 << 5u32
-const FLAG_CHROME: U32 = 1u32 << 6u32
-const FLAG_TABLET: U32 = 1u32 << 7u32
-const FLAG_MOBILE_WORD: U32 = 1u32 << 8u32
-const FLAG_MOBILE_DEV: U32 = 1u32 << 9u32
-
-const PRIO_NONE: I32 = 100
-
-struct ScanState {
-	botKind: I32
-	botPos: I32
-	browserKind: I32
-	browserPos: I32
-	osKind: I32
-	osPos: I32
-	versionPos: I32
-	chromePos: I32
-	cpuIphoneOsPos: I32
-	cpuOsPos: I32
-	flags: U32
-}
-
-struct BotMatch {
-	isBot: Bool
-	name: String
-	version: String
-}
-
-struct NameVersion {
-	name: String
-	version: String
-}
+// a: al, an, ap
+// b: ba, bi, bo, br, by
+// c: ch, cl, cp, cr, cu
+// d: di, du
+// e: ed
+// f: fa, fi, fx
+// g: ge, go, gp
+// h: ha
+// i: ip
+// j
+// k: ki
+// l: li
+// m: ma, mi, mo, ms
+// n
+// o: ok, op
+// p: pe, pl, po, pr, py
+// q: qq
+// r
+// s: sa, si, sl, so, sp
+// t: ta, te, tr, tw
+// u: ub, uc
+// v: ve, vi
+// w: wg, wi
+// x
+// y: ya
+// z
 
 @Inline
 @NoGC
 fun ToLowerAscii(b: U8) -> U8 {
 	if b >= b'A' && b <= b'Z' { b + 32u8 } else { b }
-}
-
-@Inline
-@NoGC
-fun IsVersionByte(b: U8) -> Bool {
-	(b >= b'0' && b <= b'9') || b == b'.' || b == b'_'
 }
 
 /// Checks whether `raw[pos..pos+needle.Len()]` ASCII-case-insensitively matches lowercase `needle`,
@@ -72,107 +61,21 @@ fun MatchTail2CI(raw: Slice[U8], limit: I64, pos: I64, needle: Slice[U8]) -> Boo
 	true
 }
 
-/// Finds the first ASCII-case-insensitive occurrence of lowercase `needle` in `raw[0..limit]`.
-@NoGC
-fun FindAsciiCI(raw: Slice[U8], limit: I64, needle: Slice[U8]) -> I64 {
-	let nlen = needle.Len()
-	if nlen == 0 {
-		return 0
-	}
-	if nlen > limit {
-		return -1
-	}
-	let first = needle[0]
-	let end = limit - nlen
-	var i: I64 = 0
-	for i <= end {
-		if ToLowerAscii(raw[i]) == first {
-			var k: I64 = 1
-			for k < nlen && ToLowerAscii(raw[i + k]) == needle[k] {
-				k += 1
-			}
-			if k == nlen {
-				return i
-			}
-		}
-		i += 1
-	}
-	-1
-}
-
-/// Extracts a bounded version string starting at `start` within `raw[0..limit]`.
-/// Uses zero-copy `ua.Slice` when no `_ -> .` normalization is needed, and a 32B stack buffer otherwise.
-fun ExtractVersionAt(ua: String, raw: Slice[U8], limit: I64, start: I64, maxLen: I64) -> String {
-	if start < 0 || start >= limit {
-		return ""
-	}
-	var i = start
-	for i < limit && (raw[i] == b'/' || raw[i] == b' ' || raw[i] == b':') {
-		i += 1
-	}
-	let vStart = i
-	var count: I64 = 0
-	var hasUnderscore = false
-	for i < limit && count < maxLen && IsVersionByte(raw[i]) {
-		if raw[i] == b'_' {
-			hasUnderscore = true
-		}
-		i += 1
-		count += 1
-	}
-	var vEnd = i
-	for vEnd > vStart && (raw[vEnd - 1] == b'.' || raw[vEnd - 1] == b'_') {
-		vEnd -= 1
-	}
-	if vEnd <= vStart {
-		return ""
-	}
-	if !hasUnderscore {
-		return ua.Slice(vStart, vEnd)
-	}
-	let vLen = vEnd - vStart
-	if vLen <= 32 {
-		var buf: Array[U8, 32] = Array.Zero()
-		var k: I64 = 0
-		for k < vLen {
-			let b = raw[vStart + k]
-			buf[k] = if b == b'_' { b'.' } else { b }
-			k += 1
-		}
-		return String.FromBytes(buf.AsSlice()[0..vLen])
-	}
-	let sb = StringBuilder.WithCapacity(vLen)
-	var k: I64 = 0
-	for k < vLen {
-		let b = raw[vStart + k]
-		sb.AppendByte(if b == b'_' { b'.' } else { b })
-		k += 1
-	}
-	sb.Build()
-}
-
-fun ExtractVersionAfterCI(ua: String, raw: Slice[U8], limit: I64, token: String) -> String {
-	let needle = token.Bytes()
-	let idx = FindAsciiCI(raw, limit, needle)
-	if idx < 0 {
-		return ""
-	}
-	ExtractVersionAt(ua, raw, limit, idx + needle.Len(), MAX_VERSION_LEN)
-}
-
 @NoGC
 fun ScanUa(raw: Slice[U8], limit: I64) -> ScanState {
-	var botKind: I32 = PRIO_NONE
-	var botPos: I32 = -1
-	var browserKind: I32 = PRIO_NONE
-	var browserPos: I32 = -1
-	var osKind: I32 = PRIO_NONE
-	var osPos: I32 = -1
-	var versionPos: I32 = -1
-	var chromePos: I32 = -1
-	var cpuIphoneOsPos: I32 = -1
-	var cpuOsPos: I32 = -1
-	var flags: U32 = 0u32
+	var st = ScanState{
+		botKind: PRIO_NONE
+		botPos: -1
+		browserKind: PRIO_NONE
+		browserPos: -1
+		osKind: PRIO_NONE
+		osPos: -1
+		versionPos: -1
+		chromePos: -1
+		cpuIphoneOsPos: -1
+		cpuOsPos: -1
+		flags: 0u32
+	}
 
 	let stop = limit - 3
 	var i: I64 = 0
@@ -180,150 +83,162 @@ fun ScanUa(raw: Slice[U8], limit: I64) -> ScanState {
 		let r0 = raw[i]
 		let c = r0 | 0x20u8
 		if c < b'a' || c > b'z' {
-			if r0 == b'3' && 12 < botKind && raw[i + 1] == b'6' && MatchTail2CI(raw, limit, i, "360spider".Bytes()) {
-				botKind = 12
-				botPos = i as I32
+			if r0 == b'3' && 12 < st.botKind && raw[i + 1] == b'6' &&
+					MatchTail2CI(raw, limit, i, "360spider".Bytes()) {
+				st.botKind = 12
+				st.botPos = i as I32
 				i += 8
 			}
 			i += 1
 			continue
 		}
 		let b1 = raw[i + 1] | 0x20u8
+		if b1 < b'a' || b1 > b'z' {
+			i += if raw[i + 1] == b'3' { 1 } else { 2 }
+			continue
+		}
+		let mask = SECOND_MASK[(c - b'a') as I64]
+		if (mask & (1u32 << ((b1 - b'a') as U32))) == 0u32 {
+			i += 1
+			continue
+		}
+		if c <= b'm' {
+			i = st.ScanLetterAM(raw, limit, i, c, b1)
+		} else {
+			i = st.ScanLetterNZ(raw, limit, i, c, b1)
+		}
+		i += 1
+	}
+
+	st
+}
+
+def ScanState {
+	@NoGC
+	fun ScanLetterAM(var self, raw: Slice[U8], limit: I64, i: I64, c: U8, b1: U8) -> I64 {
 		match c {
 			b'a' => {
 				// applewebkit/, applebot, android, alipayclient
 				if b1 == b'p' {
-					if (flags & FLAG_APPLEWEBKIT) == 0u32 && MatchTail2CI(raw, limit, i, "applewebkit/".Bytes()) {
-						flags = flags | FLAG_APPLEWEBKIT
-						i += 11
-					} else if 9 < botKind && MatchTail2CI(raw, limit, i, "applebot".Bytes()) {
-						botKind = 9
-						botPos = i as I32
-						i += 7
+					if (self.flags & FLAG_APPLEWEBKIT) == 0u32 &&
+							MatchTail2CI(raw, limit, i, "applewebkit/".Bytes()) {
+						self.flags = self.flags | FLAG_APPLEWEBKIT
+						return i + 11
+					} else if 9 < self.botKind && MatchTail2CI(raw, limit, i, "applebot".Bytes()) {
+						self.botKind = 9
+						self.botPos = i as I32
+						return i + 7
 					}
-				} else if b1 == b'n' {
-					if 7 < osKind && MatchTail2CI(raw, limit, i, "android".Bytes()) {
-						osKind = 7
-						osPos = i as I32
-						i += 6
-					}
-				} else if b1 == b'l' {
-					if 2 < browserKind && MatchTail2CI(raw, limit, i, "alipayclient".Bytes()) {
-						browserKind = 2
-						browserPos = i as I32
-						i += 11
-					}
+				} else if b1 == b'n' && 7 < self.osKind && MatchTail2CI(raw, limit, i, "android".Bytes()) {
+					self.osKind = 7
+					self.osPos = i as I32
+					return i + 6
+				} else if b1 == b'l' && 2 < self.browserKind && MatchTail2CI(raw, limit, i, "alipayclient".Bytes()) {
+					self.browserKind = 2
+					self.browserPos = i as I32
+					return i + 11
 				}
 			}
 			b'b' => {
 				// bingbot, baiduspider, bytespider, bot/, bot;, bot , brave/, brave
 				if b1 == b'r' {
-					if 16 < browserKind && MatchTail2CI(raw, limit, i, "brave/".Bytes()) {
-						browserKind = 16
-						browserPos = i as I32
-						i += 5
-					} else if 17 < browserKind && MatchTail2CI(raw, limit, i, "brave".Bytes()) {
-						browserKind = 17
-						browserPos = i as I32
-						i += 4
+					if 16 < self.browserKind && MatchTail2CI(raw, limit, i, "brave/".Bytes()) {
+						self.browserKind = 16
+						self.browserPos = i as I32
+						return i + 5
+					} else if 17 < self.browserKind && MatchTail2CI(raw, limit, i, "brave".Bytes()) {
+						self.browserKind = 17
+						self.browserPos = i as I32
+						return i + 4
 					}
-				} else if b1 == b'o' {
-					if 19 < botKind && (raw[i + 2] | 0x20u8) == b't' {
-						let b3 = raw[i + 3]
-						if b3 == b'/' || b3 == b';' || b3 == b' ' {
-							botKind = 19
-							botPos = i as I32
-							i += 3
-						}
+				} else if b1 == b'o' && 19 < self.botKind && (raw[i + 2] | 0x20u8) == b't' {
+					let b3 = raw[i + 3]
+					if b3 == b'/' || b3 == b';' || b3 == b' ' {
+						self.botKind = 19
+						self.botPos = i as I32
+						return i + 3
 					}
-				} else if b1 == b'i' {
-					if 2 < botKind && MatchTail2CI(raw, limit, i, "bingbot".Bytes()) {
-						botKind = 2
-						botPos = i as I32
-						i += 6
-					}
-				} else if b1 == b'a' {
-					if 3 < botKind && MatchTail2CI(raw, limit, i, "baiduspider".Bytes()) {
-						botKind = 3
-						botPos = i as I32
-						i += 10
-					}
-				} else if b1 == b'y' {
-					if 4 < botKind && MatchTail2CI(raw, limit, i, "bytespider".Bytes()) {
-						botKind = 4
-						botPos = i as I32
-						i += 9
-					}
+				} else if b1 == b'i' && 2 < self.botKind && MatchTail2CI(raw, limit, i, "bingbot".Bytes()) {
+					self.botKind = 2
+					self.botPos = i as I32
+					return i + 6
+				} else if b1 == b'a' && 3 < self.botKind && MatchTail2CI(raw, limit, i, "baiduspider".Bytes()) {
+					self.botKind = 3
+					self.botPos = i as I32
+					return i + 10
+				} else if b1 == b'y' && 4 < self.botKind && MatchTail2CI(raw, limit, i, "bytespider".Bytes()) {
+					self.botKind = 4
+					self.botPos = i as I32
+					return i + 9
 				}
 			}
 			b'c' => {
 				// chrome/, cpu iphone os, cpu os, crios/, cros, crawler, curl/, claudebot
-				if b1 == b'h' {
-					if ((flags & FLAG_CHROME) == 0u32 || 24 < browserKind) &&
-							MatchTail2CI(raw, limit, i, "chrome/".Bytes()) {
-						flags = flags | FLAG_CHROME
-						if chromePos < 0 {
-							chromePos = i as I32
-						}
-						if 24 < browserKind {
-							browserKind = 24
-							browserPos = i as I32
-						}
-						i += 6
+				if b1 == b'h' &&
+						((self.flags & FLAG_CHROME) == 0u32 || 24 < self.browserKind) &&
+						MatchTail2CI(raw, limit, i, "chrome/".Bytes()) {
+					self.flags = self.flags | FLAG_CHROME
+					if self.chromePos < 0 {
+						self.chromePos = i as I32
 					}
+					if 24 < self.browserKind {
+						self.browserKind = 24
+						self.browserPos = i as I32
+					}
+					return i + 6
 				} else if b1 == b'p' {
-					if cpuIphoneOsPos < 0 && MatchTail2CI(raw, limit, i, "cpu iphone os".Bytes()) {
-						cpuIphoneOsPos = i as I32
-					} else if cpuOsPos < 0 && MatchTail2CI(raw, limit, i, "cpu os".Bytes()) {
-						cpuOsPos = i as I32
-						i += 5
+					if self.cpuIphoneOsPos < 0 && MatchTail2CI(raw, limit, i, "cpu iphone os".Bytes()) {
+						self.cpuIphoneOsPos = i as I32
+						self.flags = self.flags | FLAG_MOBILE_DEV
+						if 6 < self.osKind {
+							self.osKind = 6
+							self.osPos = (i + 4) as I32
+						}
+						return i + 12
+					} else if self.cpuOsPos < 0 && MatchTail2CI(raw, limit, i, "cpu os".Bytes()) {
+						self.cpuOsPos = i as I32
+						return i + 5
 					}
 				} else if b1 == b'r' {
-					if 23 < browserKind && MatchTail2CI(raw, limit, i, "crios/".Bytes()) {
-						browserKind = 23
-						browserPos = i as I32
-						i += 5
-					} else if 9 < osKind && MatchTail2CI(raw, limit, i, "cros".Bytes()) {
-						osKind = 9
-						osPos = i as I32
-						i += 3
-					} else if 19 < botKind && MatchTail2CI(raw, limit, i, "crawler".Bytes()) {
-						botKind = 19
-						botPos = i as I32
-						i += 6
+					if 23 < self.browserKind && MatchTail2CI(raw, limit, i, "crios/".Bytes()) {
+						self.browserKind = 23
+						self.browserPos = i as I32
+						return i + 5
+					} else if 9 < self.osKind && MatchTail2CI(raw, limit, i, "cros".Bytes()) {
+						self.osKind = 9
+						self.osPos = i as I32
+						return i + 3
+					} else if 19 < self.botKind && MatchTail2CI(raw, limit, i, "crawler".Bytes()) {
+						self.botKind = 19
+						self.botPos = i as I32
+						return i + 6
 					}
-				} else if b1 == b'u' {
-					if 5 < browserKind && MatchTail2CI(raw, limit, i, "curl/".Bytes()) {
-						browserKind = 5
-						browserPos = i as I32
-						i += 4
-					}
-				} else if b1 == b'l' {
-					if 6 < botKind && MatchTail2CI(raw, limit, i, "claudebot".Bytes()) {
-						botKind = 6
-						botPos = i as I32
-						i += 8
-					}
+				} else if b1 == b'u' && 5 < self.browserKind && MatchTail2CI(raw, limit, i, "curl/".Bytes()) {
+					self.browserKind = 5
+					self.browserPos = i as I32
+					return i + 4
+				} else if b1 == b'l' && 6 < self.botKind && MatchTail2CI(raw, limit, i, "claudebot".Bytes()) {
+					self.botKind = 6
+					self.botPos = i as I32
+					return i + 8
 				}
 			}
 			b'd' => {
 				// dingtalk, discordbot, duckduckbot
 				if b1 == b'i' {
-					if 4 < browserKind && MatchTail2CI(raw, limit, i, "dingtalk".Bytes()) {
-						browserKind = 4
-						browserPos = i as I32
-						i += 7
-					} else if 16 < botKind && MatchTail2CI(raw, limit, i, "discordbot".Bytes()) {
-						botKind = 16
-						botPos = i as I32
-						i += 9
+					if 4 < self.browserKind && MatchTail2CI(raw, limit, i, "dingtalk".Bytes()) {
+						self.browserKind = 4
+						self.browserPos = i as I32
+						return i + 7
+					} else if 16 < self.botKind && MatchTail2CI(raw, limit, i, "discordbot".Bytes()) {
+						self.botKind = 16
+						self.botPos = i as I32
+						return i + 9
 					}
-				} else if b1 == b'u' {
-					if 8 < botKind && MatchTail2CI(raw, limit, i, "duckduckbot".Bytes()) {
-						botKind = 8
-						botPos = i as I32
-						i += 10
-					}
+				} else if b1 == b'u' && 8 < self.botKind && MatchTail2CI(raw, limit, i, "duckduckbot".Bytes()) {
+					self.botKind = 8
+					self.botPos = i as I32
+					return i + 10
 				}
 			}
 			b'e' => {
@@ -331,130 +246,119 @@ fun ScanUa(raw: Slice[U8], limit: I64) -> ScanState {
 				if b1 == b'd' && (raw[i + 2] | 0x20u8) == b'g' {
 					let b3 = raw[i + 3]
 					if b3 == b'/' {
-						if 11 < browserKind {
-							browserKind = 11
-							browserPos = i as I32
+						if 11 < self.browserKind {
+							self.browserKind = 11
+							self.browserPos = i as I32
 						}
-						i += 3
-					} else if (b3 | 0x20u8) == b'a' {
-						if 12 < browserKind && i + 5 <= limit && raw[i + 4] == b'/' {
-							browserKind = 12
-							browserPos = i as I32
-							i += 4
-						}
-					} else if (b3 | 0x20u8) == b'i' {
-						if 13 < browserKind && MatchTail2CI(raw, limit, i, "edgios/".Bytes()) {
-							browserKind = 13
-							browserPos = i as I32
-							i += 6
-						}
+						return i + 3
+					} else if (b3 | 0x20u8) == b'a' && 12 < self.browserKind && i + 5 <= limit && raw[i + 4] == b'/' {
+						self.browserKind = 12
+						self.browserPos = i as I32
+						return i + 4
+					} else if (b3 | 0x20u8) == b'i' && 13 < self.browserKind &&
+							MatchTail2CI(raw, limit, i, "edgios/".Bytes()) {
+						self.browserKind = 13
+						self.browserPos = i as I32
+						return i + 6
 					}
 				}
 			}
 			b'f' => {
 				// firefox/, fxios/, facebookexternalhit
-				if b1 == b'i' {
-					if ((flags & FLAG_FIREFOX) == 0u32 || 22 < browserKind) &&
-							MatchTail2CI(raw, limit, i, "firefox/".Bytes()) {
-						flags = flags | FLAG_FIREFOX
-						if 22 < browserKind {
-							browserKind = 22
-							browserPos = i as I32
-						}
-						i += 7
+				if b1 == b'i' &&
+						((self.flags & FLAG_FIREFOX) == 0u32 || 22 < self.browserKind) &&
+						MatchTail2CI(raw, limit, i, "firefox/".Bytes()) {
+					self.flags = self.flags | FLAG_FIREFOX
+					if 22 < self.browserKind {
+						self.browserKind = 22
+						self.browserPos = i as I32
 					}
-				} else if b1 == b'x' {
-					if 21 < browserKind && MatchTail2CI(raw, limit, i, "fxios/".Bytes()) {
-						browserKind = 21
-						browserPos = i as I32
-						i += 5
-					}
-				} else if b1 == b'a' {
-					if 14 < botKind && MatchTail2CI(raw, limit, i, "facebookexternalhit".Bytes()) {
-						botKind = 14
-						botPos = i as I32
-						i += 18
-					}
+					return i + 7
+				} else if b1 == b'x' && 21 < self.browserKind && MatchTail2CI(raw, limit, i, "fxios/".Bytes()) {
+					self.browserKind = 21
+					self.browserPos = i as I32
+					return i + 5
+				} else if b1 == b'a' && 14 < self.botKind && MatchTail2CI(raw, limit, i, "facebookexternalhit".Bytes()) {
+					self.botKind = 14
+					self.botPos = i as I32
+					return i + 18
 				}
 			}
 			b'g' => {
 				// gecko/, googlebot, go-http-client, gptbot
-				if b1 == b'e' {
-					if (flags & FLAG_GECKO) == 0u32 && MatchTail2CI(raw, limit, i, "gecko/".Bytes()) {
-						flags = flags | FLAG_GECKO
-						i += 5
-					}
+				if b1 == b'e' && (self.flags & FLAG_GECKO) == 0u32 && MatchTail2CI(raw, limit, i, "gecko/".Bytes()) {
+					self.flags = self.flags | FLAG_GECKO
+					return i + 5
 				} else if b1 == b'o' {
-					if 1 < botKind && MatchTail2CI(raw, limit, i, "googlebot".Bytes()) {
-						botKind = 1
-						botPos = i as I32
-						i += 8
-					} else if 6 < browserKind && MatchTail2CI(raw, limit, i, "go-http-client".Bytes()) {
-						browserKind = 6
-						browserPos = i as I32
-						i += 13
+					if 1 < self.botKind && MatchTail2CI(raw, limit, i, "googlebot".Bytes()) {
+						self.botKind = 1
+						self.botPos = i as I32
+						return i + 8
+					} else if 6 < self.browserKind && MatchTail2CI(raw, limit, i, "go-http-client".Bytes()) {
+						self.browserKind = 6
+						self.browserPos = i as I32
+						return i + 13
 					}
-				} else if b1 == b'p' {
-					if 5 < botKind && MatchTail2CI(raw, limit, i, "gptbot".Bytes()) {
-						botKind = 5
-						botPos = i as I32
-						i += 5
-					}
+				} else if b1 == b'p' && 5 < self.botKind && MatchTail2CI(raw, limit, i, "gptbot".Bytes()) {
+					self.botKind = 5
+					self.botPos = i as I32
+					return i + 5
 				}
 			}
 			b'h' => {
 				// harmonyos
-				if b1 == b'a' && 1 < osKind && MatchTail2CI(raw, limit, i, "harmonyos".Bytes()) {
-					osKind = 1
-					osPos = i as I32
-					i += 8
+				if b1 == b'a' && 1 < self.osKind && MatchTail2CI(raw, limit, i, "harmonyos".Bytes()) {
+					self.osKind = 1
+					self.osPos = i as I32
+					return i + 8
 				}
 			}
 			b'i' => {
 				// iphone, ipad, ipod
 				if b1 == b'p' {
 					if MatchTail2CI(raw, limit, i, "iphone".Bytes()) {
-						flags = flags | FLAG_MOBILE_DEV
-						if 6 < osKind {
-							osKind = 6
-							osPos = i as I32
+						self.flags = self.flags | FLAG_MOBILE_DEV
+						if 6 < self.osKind {
+							self.osKind = 6
+							self.osPos = i as I32
 						}
-						i += 5
+						return i + 5
 					} else if MatchTail2CI(raw, limit, i, "ipad".Bytes()) {
-						flags = flags | FLAG_TABLET
-						if 6 < osKind {
-							osKind = 6
-							osPos = i as I32
+						self.flags = self.flags | FLAG_TABLET
+						if 6 < self.osKind {
+							self.osKind = 6
+							self.osPos = i as I32
 						}
-						i += 3
+						return i + 3
 					} else if MatchTail2CI(raw, limit, i, "ipod".Bytes()) {
-						flags = flags | FLAG_MOBILE_DEV
-						if 6 < osKind {
-							osKind = 6
-							osPos = i as I32
+						self.flags = self.flags | FLAG_MOBILE_DEV
+						if 6 < self.osKind {
+							self.osKind = 6
+							self.osPos = i as I32
 						}
-						i += 3
+						return i + 3
 					}
 				}
 			}
 			b'k' => {
 				// kindle
-				if b1 == b'i' && (flags & FLAG_TABLET) == 0u32 && MatchTail2CI(raw, limit, i, "kindle".Bytes()) {
-					flags = flags | FLAG_TABLET
-					i += 5
+				if b1 == b'i' && (self.flags & FLAG_TABLET) == 0u32 &&
+						MatchTail2CI(raw, limit, i, "kindle".Bytes()) {
+					self.flags = self.flags | FLAG_TABLET
+					return i + 5
 				}
 			}
 			b'l' => {
 				// linux, linkedinbot
 				if b1 == b'i' && (raw[i + 2] | 0x20u8) == b'n' {
-					if 11 < osKind && MatchTail2CI(raw, limit, i, "linux".Bytes()) {
-						osKind = 11
-						osPos = i as I32
-						i += 4
-					} else if 18 < botKind && MatchTail2CI(raw, limit, i, "linkedinbot".Bytes()) {
-						botKind = 18
-						botPos = i as I32
-						i += 10
+					if 11 < self.osKind && MatchTail2CI(raw, limit, i, "linux".Bytes()) {
+						self.osKind = 11
+						self.osPos = i as I32
+						return i + 4
+					} else if 18 < self.botKind && MatchTail2CI(raw, limit, i, "linkedinbot".Bytes()) {
+						self.botKind = 18
+						self.botPos = i as I32
+						return i + 10
 					}
 				}
 			}
@@ -462,661 +366,33 @@ fun ScanUa(raw: Slice[U8], limit: I64) -> ScanState {
 				// mozilla/ (skip), mobile, mac os x, micromessenger, msie
 				if b1 == b'o' {
 					let b2 = raw[i + 2] | 0x20u8
-					if b2 == b'b' {
-						if (flags & FLAG_MOBILE_WORD) == 0u32 && MatchTail2CI(raw, limit, i, "mobile".Bytes()) {
-							flags = flags | FLAG_MOBILE_WORD | FLAG_MOBILE_DEV
-							i += 5
-						}
+					if b2 == b'b' && (self.flags & FLAG_MOBILE_WORD) == 0u32 &&
+							MatchTail2CI(raw, limit, i, "mobile".Bytes()) {
+						self.flags = self.flags | FLAG_MOBILE_WORD | FLAG_MOBILE_DEV
+						return i + 5
 					} else if b2 == b'z' && MatchTail2CI(raw, limit, i, "mozilla/".Bytes()) {
-						i += 7
+						return i + 7
 					}
-				} else if b1 == b'a' {
-					if 8 < osKind && MatchTail2CI(raw, limit, i, "mac os x".Bytes()) {
-						osKind = 8
-						osPos = i as I32
-						i += 7
+				} else if b1 == b'a' && 8 < self.osKind && MatchTail2CI(raw, limit, i, "mac os x".Bytes()) {
+					self.osKind = 8
+					self.osPos = i as I32
+					return i + 7
+				} else if b1 == b'i' && 1 < self.browserKind && MatchTail2CI(raw, limit, i, "micromessenger".Bytes()) {
+					self.browserKind = 1
+					self.browserPos = i as I32
+					return i + 13
+				} else if b1 == b's' && ((self.flags & FLAG_MSIE) == 0u32 || 26 < self.browserKind) &&
+						MatchTail2CI(raw, limit, i, "msie ".Bytes()) {
+					self.flags = self.flags | FLAG_MSIE
+					if 26 < self.browserKind {
+						self.browserKind = 26
+						self.browserPos = i as I32
 					}
-				} else if b1 == b'i' {
-					if 1 < browserKind && MatchTail2CI(raw, limit, i, "micromessenger".Bytes()) {
-						browserKind = 1
-						browserPos = i as I32
-						i += 13
-					}
-				} else if b1 == b's' {
-					if ((flags & FLAG_MSIE) == 0u32 || 26 < browserKind) &&
-							MatchTail2CI(raw, limit, i, "msie ".Bytes()) {
-						flags = flags | FLAG_MSIE
-						if 26 < browserKind {
-							browserKind = 26
-							browserPos = i as I32
-						}
-						i += 4
-					}
-				}
-			}
-			b'o' => {
-				// opr/, opera/, openharmony, okhttp
-				if b1 == b'p' {
-					if 14 < browserKind && MatchTail2CI(raw, limit, i, "opr/".Bytes()) {
-						browserKind = 14
-						browserPos = i as I32
-						i += 3
-					} else if 15 < browserKind && MatchTail2CI(raw, limit, i, "opera/".Bytes()) {
-						browserKind = 15
-						browserPos = i as I32
-						i += 5
-					} else if 2 < osKind && MatchTail2CI(raw, limit, i, "openharmony".Bytes()) {
-						osKind = 2
-						osPos = i as I32
-						i += 10
-					}
-				} else if b1 == b'k' {
-					if 10 < browserKind && MatchTail2CI(raw, limit, i, "okhttp".Bytes()) {
-						browserKind = 10
-						browserPos = i as I32
-						i += 5
-					}
-				}
-			}
-			b'p' => {
-				// presto/, playbook, postmanruntime, python-requests, petalbot
-				if b1 == b'r' {
-					if (flags & FLAG_PRESTO) == 0u32 && MatchTail2CI(raw, limit, i, "presto/".Bytes()) {
-						flags = flags | FLAG_PRESTO
-						i += 6
-					}
-				} else if b1 == b'l' {
-					if (flags & FLAG_TABLET) == 0u32 && MatchTail2CI(raw, limit, i, "playbook".Bytes()) {
-						flags = flags | FLAG_TABLET
-						i += 7
-					}
-				} else if b1 == b'o' {
-					if 9 < browserKind && MatchTail2CI(raw, limit, i, "postmanruntime".Bytes()) {
-						browserKind = 9
-						browserPos = i as I32
-						i += 13
-					}
-				} else if b1 == b'y' {
-					if 7 < browserKind && MatchTail2CI(raw, limit, i, "python-requests".Bytes()) {
-						browserKind = 7
-						browserPos = i as I32
-						i += 14
-					}
-				} else if b1 == b'e' {
-					if 10 < botKind && MatchTail2CI(raw, limit, i, "petalbot".Bytes()) {
-						botKind = 10
-						botPos = i as I32
-						i += 7
-					}
-				}
-			}
-			b'q' => {
-				// qqbrowser
-				if b1 == b'q' && 3 < browserKind && MatchTail2CI(raw, limit, i, "qqbrowser".Bytes()) {
-					browserKind = 3
-					browserPos = i as I32
-					i += 8
-				}
-			}
-			b's' => {
-				// safari/, samsungbrowser/, silk/, spider, slackbot, sogou
-				if b1 == b'a' {
-					if 25 < browserKind && MatchTail2CI(raw, limit, i, "safari/".Bytes()) {
-						browserKind = 25
-						browserPos = i as I32
-						i += 6
-					} else if 19 < browserKind && MatchTail2CI(raw, limit, i, "samsungbrowser/".Bytes()) {
-						browserKind = 19
-						browserPos = i as I32
-						i += 14
-					}
-				} else if b1 == b'i' {
-					if (flags & FLAG_TABLET) == 0u32 && MatchTail2CI(raw, limit, i, "silk/".Bytes()) {
-						flags = flags | FLAG_TABLET
-						i += 4
-					}
-				} else if b1 == b'p' {
-					if 19 < botKind && MatchTail2CI(raw, limit, i, "spider".Bytes()) {
-						botKind = 19
-						botPos = i as I32
-						i += 5
-					}
-				} else if b1 == b'l' {
-					if 15 < botKind && MatchTail2CI(raw, limit, i, "slackbot".Bytes()) {
-						botKind = 15
-						botPos = i as I32
-						i += 7
-					}
-				} else if b1 == b'o' {
-					if 11 < botKind && MatchTail2CI(raw, limit, i, "sogou".Bytes()) {
-						botKind = 11
-						botPos = i as I32
-						i += 4
-					}
-				}
-			}
-			b't' => {
-				// trident/, tablet, twitterbot, telegrambot
-				if b1 == b'r' {
-					if ((flags & FLAG_TRIDENT) == 0u32 || 27 < browserKind) &&
-							MatchTail2CI(raw, limit, i, "trident/".Bytes()) {
-						flags = flags | FLAG_TRIDENT
-						if 27 < browserKind {
-							browserKind = 27
-							browserPos = i as I32
-						}
-						i += 7
-					}
-				} else if b1 == b'a' {
-					if (flags & FLAG_TABLET) == 0u32 && MatchTail2CI(raw, limit, i, "tablet".Bytes()) {
-						flags = flags | FLAG_TABLET
-						i += 5
-					}
-				} else if b1 == b'w' {
-					if 13 < botKind && MatchTail2CI(raw, limit, i, "twitterbot".Bytes()) {
-						botKind = 13
-						botPos = i as I32
-						i += 9
-					}
-				} else if b1 == b'e' {
-					if 17 < botKind && MatchTail2CI(raw, limit, i, "telegrambot".Bytes()) {
-						botKind = 17
-						botPos = i as I32
-						i += 10
-					}
-				}
-			}
-			b'u' => {
-				// ucbrowser/, ubuntu
-				if b1 == b'c' {
-					if 20 < browserKind && MatchTail2CI(raw, limit, i, "ucbrowser/".Bytes()) {
-						browserKind = 20
-						browserPos = i as I32
-						i += 9
-					}
-				} else if b1 == b'b' {
-					if 10 < osKind && MatchTail2CI(raw, limit, i, "ubuntu".Bytes()) {
-						osKind = 10
-						osPos = i as I32
-						i += 5
-					}
-				}
-			}
-			b'v' => {
-				// version/, vivaldi/
-				if b1 == b'e' {
-					if versionPos < 0 && MatchTail2CI(raw, limit, i, "version/".Bytes()) {
-						versionPos = i as I32
-						i += 7
-					}
-				} else if b1 == b'i' {
-					if 18 < browserKind && MatchTail2CI(raw, limit, i, "vivaldi/".Bytes()) {
-						browserKind = 18
-						browserPos = i as I32
-						i += 7
-					}
-				}
-			}
-			b'w' => {
-				// windows (phone / nt / plain), wget/
-				if b1 == b'i' && (raw[i + 2] | 0x20u8) == b'n' && (raw[i + 3] | 0x20u8) == b'd' {
-					if MatchTail2CI(raw, limit, i, "windows".Bytes()) {
-						if MatchTail2CI(raw, limit, i, "windows phone".Bytes()) {
-							flags = flags | FLAG_MOBILE_DEV
-							if 3 < osKind {
-								osKind = 3
-								osPos = i as I32
-							}
-							i += 12
-						} else if 4 < osKind && MatchTail2CI(raw, limit, i, "windows nt ".Bytes()) {
-							osKind = 4
-							osPos = i as I32
-							i += 10
-						} else {
-							if 5 < osKind {
-								osKind = 5
-								osPos = i as I32
-							}
-							i += 6
-						}
-					}
-				} else if b1 == b'g' {
-					if 8 < browserKind && MatchTail2CI(raw, limit, i, "wget/".Bytes()) {
-						browserKind = 8
-						browserPos = i as I32
-						i += 4
-					}
-				}
-			}
-			b'y' => {
-				// yandexbot
-				if b1 == b'a' && 7 < botKind && MatchTail2CI(raw, limit, i, "yandexbot".Bytes()) {
-					botKind = 7
-					botPos = i as I32
-					i += 8
+					return i + 4
 				}
 			}
 			_ => {}
 		}
-		i += 1
-	}
-
-	ScanState{
-		botKind: botKind
-		botPos: botPos
-		browserKind: browserKind
-		browserPos: browserPos
-		osKind: osKind
-		osPos: osPos
-		versionPos: versionPos
-		chromePos: chromePos
-		cpuIphoneOsPos: cpuIphoneOsPos
-		cpuOsPos: cpuOsPos
-		flags: flags
-	}
-}
-
-fun ResolveBot(st: ScanState, ua: String, raw: Slice[U8], limit: I64) -> BotMatch {
-	let k = st.botKind
-	if k == PRIO_NONE {
-		return BotMatch{ isBot: false; name: ""; version: "" }
-	}
-	let p = st.botPos as I64
-	match k {
-		1 => BotMatch{
-			isBot: true
-			name: "Googlebot"
-			version: ExtractVersionAt(ua, raw, limit, p + 9, MAX_VERSION_LEN)
-		}
-		2 => BotMatch{
-			isBot: true
-			name: "Bingbot"
-			version: ExtractVersionAt(ua, raw, limit, p + 7, MAX_VERSION_LEN)
-		}
-		3 => BotMatch{
-			isBot: true
-			name: "Baiduspider"
-			version: ExtractVersionAt(ua, raw, limit, p + 11, MAX_VERSION_LEN)
-		}
-		4 => BotMatch{
-			isBot: true
-			name: "Bytespider"
-			version: ExtractVersionAt(ua, raw, limit, p + 10, MAX_VERSION_LEN)
-		}
-		5 => BotMatch{
-			isBot: true
-			name: "GPTBot"
-			version: ExtractVersionAt(ua, raw, limit, p + 6, MAX_VERSION_LEN)
-		}
-		6 => BotMatch{
-			isBot: true
-			name: "ClaudeBot"
-			version: ExtractVersionAt(ua, raw, limit, p + 9, MAX_VERSION_LEN)
-		}
-		7 => BotMatch{
-			isBot: true
-			name: "YandexBot"
-			version: ExtractVersionAt(ua, raw, limit, p + 9, MAX_VERSION_LEN)
-		}
-		8 => BotMatch{
-			isBot: true
-			name: "DuckDuckBot"
-			version: ExtractVersionAt(ua, raw, limit, p + 11, MAX_VERSION_LEN)
-		}
-		9 => BotMatch{
-			isBot: true
-			name: "Applebot"
-			version: ExtractVersionAt(ua, raw, limit, p + 8, MAX_VERSION_LEN)
-		}
-		10 => BotMatch{
-			isBot: true
-			name: "PetalBot"
-			version: ExtractVersionAt(ua, raw, limit, p + 8, MAX_VERSION_LEN)
-		}
-		11 => BotMatch{
-			isBot: true
-			name: "SogouSpider"
-			version: ExtractVersionAfterCI(ua, raw, limit, "sogou web spider")
-		}
-		12 => BotMatch{
-			isBot: true
-			name: "360Spider"
-			version: ExtractVersionAt(ua, raw, limit, p + 9, MAX_VERSION_LEN)
-		}
-		13 => BotMatch{
-			isBot: true
-			name: "Twitterbot"
-			version: ExtractVersionAt(ua, raw, limit, p + 10, MAX_VERSION_LEN)
-		}
-		14 => BotMatch{
-			isBot: true
-			name: "facebookexternalhit"
-			version: ExtractVersionAt(ua, raw, limit, p + 19, MAX_VERSION_LEN)
-		}
-		15 => BotMatch{
-			isBot: true
-			name: "Slackbot"
-			version: ExtractVersionAt(ua, raw, limit, p + 8, MAX_VERSION_LEN)
-		}
-		16 => BotMatch{
-			isBot: true
-			name: "Discordbot"
-			version: ExtractVersionAt(ua, raw, limit, p + 10, MAX_VERSION_LEN)
-		}
-		17 => BotMatch{
-			isBot: true
-			name: "TelegramBot"
-			version: ExtractVersionAt(ua, raw, limit, p + 11, MAX_VERSION_LEN)
-		}
-		18 => BotMatch{
-			isBot: true
-			name: "LinkedInBot"
-			version: ExtractVersionAt(ua, raw, limit, p + 11, MAX_VERSION_LEN)
-		}
-		_ => BotMatch{ isBot: true; name: "GenericBot"; version: "" }
-	}
-}
-
-fun ResolveBrowser(st: ScanState, ua: String, raw: Slice[U8], limit: I64) -> NameVersion {
-	let k = st.browserKind
-	if k == PRIO_NONE {
-		return NameVersion{ name: ""; version: "" }
-	}
-	let p = st.browserPos as I64
-	match k {
-		1 => NameVersion{
-			name: "WeChat"
-			version: ExtractVersionAt(ua, raw, limit, p + 14, MAX_VERSION_LEN)
-		}
-		2 => NameVersion{
-			name: "Alipay"
-			version: ExtractVersionAt(ua, raw, limit, p + 12, MAX_VERSION_LEN)
-		}
-		3 => NameVersion{
-			name: "QQBrowser"
-			version: ExtractVersionAt(ua, raw, limit, p + 9, MAX_VERSION_LEN)
-		}
-		4 => NameVersion{
-			name: "DingTalk"
-			version: ExtractVersionAt(ua, raw, limit, p + 8, MAX_VERSION_LEN)
-		}
-		5 => NameVersion{
-			name: "curl"
-			version: ExtractVersionAt(ua, raw, limit, p + 4, MAX_VERSION_LEN)
-		}
-		6 => NameVersion{
-			name: "Go-http-client"
-			version: ExtractVersionAt(ua, raw, limit, p + 14, MAX_VERSION_LEN)
-		}
-		7 => NameVersion{
-			name: "python-requests"
-			version: ExtractVersionAt(ua, raw, limit, p + 15, MAX_VERSION_LEN)
-		}
-		8 => NameVersion{
-			name: "Wget"
-			version: ExtractVersionAt(ua, raw, limit, p + 4, MAX_VERSION_LEN)
-		}
-		9 => NameVersion{
-			name: "Postman"
-			version: ExtractVersionAt(ua, raw, limit, p + 14, MAX_VERSION_LEN)
-		}
-		10 => NameVersion{
-			name: "okhttp"
-			version: ExtractVersionAt(ua, raw, limit, p + 6, MAX_VERSION_LEN)
-		}
-		11 => NameVersion{
-			name: "Edge"
-			version: ExtractVersionAt(ua, raw, limit, p + 3, MAX_VERSION_LEN)
-		}
-		12 => NameVersion{
-			name: "Edge"
-			version: ExtractVersionAt(ua, raw, limit, p + 4, MAX_VERSION_LEN)
-		}
-		13 => NameVersion{
-			name: "Edge"
-			version: ExtractVersionAt(ua, raw, limit, p + 6, MAX_VERSION_LEN)
-		}
-		14 => NameVersion{
-			name: "Opera"
-			version: ExtractVersionAt(ua, raw, limit, p + 3, MAX_VERSION_LEN)
-		}
-		15 => NameVersion{
-			name: "Opera"
-			version: ExtractVersionAt(ua, raw, limit, p + 5, MAX_VERSION_LEN)
-		}
-		16 => NameVersion{
-			name: "Brave"
-			version: ExtractVersionAt(ua, raw, limit, p + 5, MAX_VERSION_LEN)
-		}
-		17 => {
-			let v = if st.chromePos >= 0 {
-				ExtractVersionAt(ua, raw, limit, st.chromePos as I64 + 6, MAX_VERSION_LEN)
-			} else {
-				ExtractVersionAfterCI(ua, raw, limit, "chrome")
-			}
-			NameVersion{ name: "Brave"; version: v }
-		}
-		18 => NameVersion{
-			name: "Vivaldi"
-			version: ExtractVersionAt(ua, raw, limit, p + 7, MAX_VERSION_LEN)
-		}
-		19 => NameVersion{
-			name: "Samsung Browser"
-			version: ExtractVersionAt(ua, raw, limit, p + 14, MAX_VERSION_LEN)
-		}
-		20 => NameVersion{
-			name: "UCBrowser"
-			version: ExtractVersionAt(ua, raw, limit, p + 9, MAX_VERSION_LEN)
-		}
-		21 => NameVersion{
-			name: "Firefox"
-			version: ExtractVersionAt(ua, raw, limit, p + 5, MAX_VERSION_LEN)
-		}
-		22 => NameVersion{
-			name: "Firefox"
-			version: ExtractVersionAt(ua, raw, limit, p + 7, MAX_VERSION_LEN)
-		}
-		23 => NameVersion{
-			name: "Chrome"
-			version: ExtractVersionAt(ua, raw, limit, p + 5, MAX_VERSION_LEN)
-		}
-		24 => NameVersion{
-			name: "Chrome"
-			version: ExtractVersionAt(ua, raw, limit, p + 6, MAX_VERSION_LEN)
-		}
-		25 => {
-			if st.versionPos >= 0 {
-				NameVersion{
-					name: "Safari"
-					version: ExtractVersionAt(ua, raw, limit, st.versionPos as I64 + 7, MAX_VERSION_LEN)
-				}
-			} else {
-				NameVersion{
-					name: "Safari"
-					version: ExtractVersionAt(ua, raw, limit, p + 6, MAX_VERSION_LEN)
-				}
-			}
-		}
-		26 => NameVersion{
-			name: "Internet Explorer"
-			version: ExtractVersionAt(ua, raw, limit, p + 4, MAX_VERSION_LEN)
-		}
-		_ => NameVersion{
-			name: "Internet Explorer"
-			version: ExtractVersionAfterCI(ua, raw, limit, "rv")
-		}
-	}
-}
-
-@NoGC
-fun ResolveEngine(flags: U32, browserKind: I32) -> String {
-	if (flags & (FLAG_TRIDENT | FLAG_MSIE)) != 0u32 {
-		return "Trident"
-	}
-	if (flags & FLAG_PRESTO) != 0u32 {
-		return "Presto"
-	}
-	if (flags & (FLAG_GECKO | FLAG_FIREFOX)) == (FLAG_GECKO | FLAG_FIREFOX) {
-		return "Gecko"
-	}
-	if (flags & FLAG_APPLEWEBKIT) != 0u32 {
-		if (flags & FLAG_CHROME) != 0u32 {
-			if browserKind == 24 || browserKind == 11 || browserKind == 1 ||
-					browserKind == 3 || browserKind == 12 || browserKind == 13 ||
-					browserKind == 14 || browserKind == 15 || browserKind == 16 ||
-					browserKind == 17 || browserKind == 18 || browserKind == 19 || browserKind == 23 {
-				return "Blink"
-			}
-		}
-		return "WebKit"
-	}
-	if (flags & FLAG_GECKO) != 0u32 {
-		return "Gecko"
-	}
-	""
-}
-
-@NoGC
-fun MapWindowsVersion(ntVer: String) -> String {
-	if ntVer == "10.0" {
-		return "10"
-	}
-	if ntVer == "6.3" {
-		return "8.1"
-	}
-	if ntVer == "6.2" {
-		return "8"
-	}
-	if ntVer == "6.1" {
-		return "7"
-	}
-	if ntVer == "6.0" {
-		return "Vista"
-	}
-	if ntVer == "5.2" || ntVer == "5.1" {
-		return "XP"
-	}
-	ntVer
-}
-
-fun ResolveOs(st: ScanState, ua: String, raw: Slice[U8], limit: I64) -> NameVersion {
-	let k = st.osKind
-	if k == PRIO_NONE {
-		return NameVersion{ name: ""; version: "" }
-	}
-	let p = st.osPos as I64
-	match k {
-		1 => NameVersion{
-			name: "HarmonyOS"
-			version: ExtractVersionAt(ua, raw, limit, p + 9, MAX_VERSION_LEN)
-		}
-		2 => NameVersion{
-			name: "HarmonyOS"
-			version: ExtractVersionAt(ua, raw, limit, p + 11, MAX_VERSION_LEN)
-		}
-		3 => NameVersion{
-			name: "Windows Phone"
-			version: ExtractVersionAt(ua, raw, limit, p + 13, MAX_VERSION_LEN)
-		}
-		4 => {
-			let ntVer = ExtractVersionAt(ua, raw, limit, p + 10, MAX_VERSION_LEN)
-			NameVersion{ name: "Windows"; version: MapWindowsVersion(ntVer) }
-		}
-		5 => NameVersion{ name: "Windows"; version: "" }
-		6 => {
-			var v = if st.cpuIphoneOsPos >= 0 {
-				ExtractVersionAt(ua, raw, limit, st.cpuIphoneOsPos as I64 + 13, MAX_VERSION_LEN)
-			} else {
-				""
-			}
-			if v.Len() == 0 && st.cpuOsPos >= 0 {
-				v = ExtractVersionAt(ua, raw, limit, st.cpuOsPos as I64 + 6, MAX_VERSION_LEN)
-			}
-			NameVersion{ name: "iOS"; version: v }
-		}
-		7 => NameVersion{
-			name: "Android"
-			version: ExtractVersionAt(ua, raw, limit, p + 7, MAX_VERSION_LEN)
-		}
-		8 => NameVersion{
-			name: "macOS"
-			version: ExtractVersionAt(ua, raw, limit, p + 8, MAX_VERSION_LEN)
-		}
-		9 => NameVersion{ name: "ChromeOS"; version: "" }
-		_ => NameVersion{ name: "Linux"; version: "" }
-	}
-}
-
-@NoGC
-fun ResolveDevice(flags: U32, isBot: Bool, osKind: I32) -> DeviceType {
-	if isBot {
-		return .Bot
-	}
-	if (flags & FLAG_TABLET) != 0u32 {
-		return .Tablet
-	}
-	if osKind == 7 && (flags & FLAG_MOBILE_WORD) == 0u32 {
-		return .Tablet
-	}
-	if (flags & FLAG_MOBILE_DEV) != 0u32 || osKind == 7 || osKind == 6 {
-		return .Mobile
-	}
-	if osKind == 4 || osKind == 5 || osKind == 8 || osKind == 9 || osKind == 10 || osKind == 11 {
-		return .Desktop
-	}
-	.Unknown
-}
-
-/// Parses a `User-Agent` string using the default `MAX_UA_BYTES` (4096) input cap.
-pub fun Parse(ua: String) -> UserAgentInfo {
-	ParseWithCap(ua, MAX_UA_BYTES)
-}
-
-/// Parses a `User-Agent` string truncated to at most `maxBytes` bytes.
-/// Operates strictly in `O(min(ua.Len(), MAX_UA_BYTES))` time with zero intermediate copy buffers.
-pub fun ParseWithCap(ua: String, maxBytes: I64) -> UserAgentInfo {
-	let n = ua.Len()
-	if n == 0 || maxBytes <= 0 {
-		return UserAgentInfo.Empty()
-	}
-	let cap = if maxBytes > MAX_UA_BYTES {
-		MAX_UA_BYTES
-	} else {
-		maxBytes
-	}
-	let truncated = n > cap
-	let limit = if truncated { cap } else { n }
-	let raw = ua.Bytes()
-
-	let st = ScanUa(raw, limit)
-	let botRes = ResolveBot(st, ua, raw, limit)
-	let isBot = botRes.isBot
-	let botName = botRes.name
-	let botVer = botRes.version
-
-	let browserRes = ResolveBrowser(st, ua, raw, limit)
-	var browserName = browserRes.name
-	var browserVersion = browserRes.version
-	if isBot && browserName.Len() == 0 {
-		browserName = botName
-		browserVersion = botVer
-	}
-
-	let engine = ResolveEngine(st.flags, st.browserKind)
-	let osRes = ResolveOs(st, ua, raw, limit)
-	let osName = osRes.name
-	let osVersion = osRes.version
-	let deviceType = ResolveDevice(st.flags, isBot, st.osKind)
-
-	UserAgentInfo{
-		browserName: browserName
-		browserVersion: browserVersion
-		engine: engine
-		osName: osName
-		osVersion: osVersion
-		deviceType: deviceType
-		isBot: isBot
-		botName: botName
-		truncated: truncated
+		i
 	}
 }

@@ -1,0 +1,413 @@
+//! Bot, browser, engine, OS, and device resolvers plus public `Parse` / `ParseWithCap` entry points.
+
+fun ResolveBot(st: ScanState, ua: String, raw: Slice[U8], limit: I64) -> BotMatch {
+	let k = st.botKind
+	if k == PRIO_NONE {
+		return BotMatch{ isBot: false; name: ""; version: "" }
+	}
+	let p = st.botPos as I64
+	match k {
+		1 => BotMatch{
+			isBot: true
+			name: "Googlebot"
+			version: ExtractVersionAt(ua, raw, limit, p + 9, MAX_VERSION_LEN)
+		}
+		2 => BotMatch{
+			isBot: true
+			name: "Bingbot"
+			version: ExtractVersionAt(ua, raw, limit, p + 7, MAX_VERSION_LEN)
+		}
+		3 => BotMatch{
+			isBot: true
+			name: "Baiduspider"
+			version: ExtractVersionAt(ua, raw, limit, p + 11, MAX_VERSION_LEN)
+		}
+		4 => BotMatch{
+			isBot: true
+			name: "Bytespider"
+			version: ExtractVersionAt(ua, raw, limit, p + 10, MAX_VERSION_LEN)
+		}
+		5 => BotMatch{
+			isBot: true
+			name: "GPTBot"
+			version: ExtractVersionAt(ua, raw, limit, p + 6, MAX_VERSION_LEN)
+		}
+		6 => BotMatch{
+			isBot: true
+			name: "ClaudeBot"
+			version: ExtractVersionAt(ua, raw, limit, p + 9, MAX_VERSION_LEN)
+		}
+		7 => BotMatch{
+			isBot: true
+			name: "YandexBot"
+			version: ExtractVersionAt(ua, raw, limit, p + 9, MAX_VERSION_LEN)
+		}
+		8 => BotMatch{
+			isBot: true
+			name: "DuckDuckBot"
+			version: ExtractVersionAt(ua, raw, limit, p + 11, MAX_VERSION_LEN)
+		}
+		9 => BotMatch{
+			isBot: true
+			name: "Applebot"
+			version: ExtractVersionAt(ua, raw, limit, p + 8, MAX_VERSION_LEN)
+		}
+		10 => BotMatch{
+			isBot: true
+			name: "PetalBot"
+			version: ExtractVersionAt(ua, raw, limit, p + 8, MAX_VERSION_LEN)
+		}
+		11 => BotMatch{
+			isBot: true
+			name: "SogouSpider"
+			version: ExtractVersionAfterCI(ua, raw, limit, "sogou web spider")
+		}
+		12 => BotMatch{
+			isBot: true
+			name: "360Spider"
+			version: ExtractVersionAt(ua, raw, limit, p + 9, MAX_VERSION_LEN)
+		}
+		13 => BotMatch{
+			isBot: true
+			name: "Twitterbot"
+			version: ExtractVersionAt(ua, raw, limit, p + 10, MAX_VERSION_LEN)
+		}
+		14 => BotMatch{
+			isBot: true
+			name: "facebookexternalhit"
+			version: ExtractVersionAt(ua, raw, limit, p + 19, MAX_VERSION_LEN)
+		}
+		15 => BotMatch{
+			isBot: true
+			name: "Slackbot"
+			version: ExtractVersionAt(ua, raw, limit, p + 8, MAX_VERSION_LEN)
+		}
+		16 => BotMatch{
+			isBot: true
+			name: "Discordbot"
+			version: ExtractVersionAt(ua, raw, limit, p + 10, MAX_VERSION_LEN)
+		}
+		17 => BotMatch{
+			isBot: true
+			name: "TelegramBot"
+			version: ExtractVersionAt(ua, raw, limit, p + 11, MAX_VERSION_LEN)
+		}
+		18 => BotMatch{
+			isBot: true
+			name: "LinkedInBot"
+			version: ExtractVersionAt(ua, raw, limit, p + 11, MAX_VERSION_LEN)
+		}
+		_ => BotMatch{ isBot: true; name: "GenericBot"; version: "" }
+	}
+}
+
+fun ResolveBrowser(st: ScanState, ua: String, raw: Slice[U8], limit: I64) -> NameVersion {
+	let k = st.browserKind
+	if k == PRIO_NONE {
+		return NameVersion{ name: ""; version: "" }
+	}
+	let p = st.browserPos as I64
+	match k {
+		1 => NameVersion{
+			name: "WeChat"
+			version: ExtractVersionAt(ua, raw, limit, p + 14, MAX_VERSION_LEN)
+		}
+		2 => NameVersion{
+			name: "Alipay"
+			version: ExtractVersionAt(ua, raw, limit, p + 12, MAX_VERSION_LEN)
+		}
+		3 => NameVersion{
+			name: "QQBrowser"
+			version: ExtractVersionAt(ua, raw, limit, p + 9, MAX_VERSION_LEN)
+		}
+		4 => NameVersion{
+			name: "DingTalk"
+			version: ExtractVersionAt(ua, raw, limit, p + 8, MAX_VERSION_LEN)
+		}
+		5 => NameVersion{
+			name: "curl"
+			version: ExtractVersionAt(ua, raw, limit, p + 4, MAX_VERSION_LEN)
+		}
+		6 => NameVersion{
+			name: "Go-http-client"
+			version: ExtractVersionAt(ua, raw, limit, p + 14, MAX_VERSION_LEN)
+		}
+		7 => NameVersion{
+			name: "python-requests"
+			version: ExtractVersionAt(ua, raw, limit, p + 15, MAX_VERSION_LEN)
+		}
+		8 => NameVersion{
+			name: "Wget"
+			version: ExtractVersionAt(ua, raw, limit, p + 4, MAX_VERSION_LEN)
+		}
+		9 => NameVersion{
+			name: "Postman"
+			version: ExtractVersionAt(ua, raw, limit, p + 14, MAX_VERSION_LEN)
+		}
+		10 => NameVersion{
+			name: "okhttp"
+			version: ExtractVersionAt(ua, raw, limit, p + 6, MAX_VERSION_LEN)
+		}
+		11 => NameVersion{
+			name: "Edge"
+			version: ExtractVersionAt(ua, raw, limit, p + 3, MAX_VERSION_LEN)
+		}
+		12 => NameVersion{
+			name: "Edge"
+			version: ExtractVersionAt(ua, raw, limit, p + 4, MAX_VERSION_LEN)
+		}
+		13 => NameVersion{
+			name: "Edge"
+			version: ExtractVersionAt(ua, raw, limit, p + 6, MAX_VERSION_LEN)
+		}
+		14 => NameVersion{
+			name: "Opera"
+			version: ExtractVersionAt(ua, raw, limit, p + 3, MAX_VERSION_LEN)
+		}
+		15 => NameVersion{
+			name: "Opera"
+			version: ExtractVersionAt(ua, raw, limit, p + 5, MAX_VERSION_LEN)
+		}
+		16 => NameVersion{
+			name: "Brave"
+			version: ExtractVersionAt(ua, raw, limit, p + 5, MAX_VERSION_LEN)
+		}
+		17 => {
+			let v = if st.chromePos >= 0 {
+				ExtractVersionAt(ua, raw, limit, st.chromePos as I64 + 6, MAX_VERSION_LEN)
+			} else {
+				ExtractVersionAfterCI(ua, raw, limit, "chrome")
+			}
+			NameVersion{ name: "Brave"; version: v }
+		}
+		18 => NameVersion{
+			name: "Vivaldi"
+			version: ExtractVersionAt(ua, raw, limit, p + 7, MAX_VERSION_LEN)
+		}
+		19 => NameVersion{
+			name: "Samsung Browser"
+			version: ExtractVersionAt(ua, raw, limit, p + 14, MAX_VERSION_LEN)
+		}
+		20 => NameVersion{
+			name: "UCBrowser"
+			version: ExtractVersionAt(ua, raw, limit, p + 9, MAX_VERSION_LEN)
+		}
+		21 => NameVersion{
+			name: "Firefox"
+			version: ExtractVersionAt(ua, raw, limit, p + 5, MAX_VERSION_LEN)
+		}
+		22 => NameVersion{
+			name: "Firefox"
+			version: ExtractVersionAt(ua, raw, limit, p + 7, MAX_VERSION_LEN)
+		}
+		23 => NameVersion{
+			name: "Chrome"
+			version: ExtractVersionAt(ua, raw, limit, p + 5, MAX_VERSION_LEN)
+		}
+		24 => NameVersion{
+			name: "Chrome"
+			version: ExtractVersionAt(ua, raw, limit, p + 6, MAX_VERSION_LEN)
+		}
+		25 => {
+			if st.versionPos >= 0 {
+				NameVersion{
+					name: "Safari"
+					version: ExtractVersionAt(ua, raw, limit, st.versionPos as I64 + 7, MAX_VERSION_LEN)
+				}
+			} else {
+				NameVersion{
+					name: "Safari"
+					version: ExtractVersionAt(ua, raw, limit, p + 6, MAX_VERSION_LEN)
+				}
+			}
+		}
+		26 => NameVersion{
+			name: "Internet Explorer"
+			version: ExtractVersionAt(ua, raw, limit, p + 4, MAX_VERSION_LEN)
+		}
+		_ => NameVersion{
+			name: "Internet Explorer"
+			version: ExtractVersionAfterCI(ua, raw, limit, "rv")
+		}
+	}
+}
+
+@Inline
+@NoGC
+fun ResolveEngine(flags: U32, browserKind: I32) -> String {
+	if (flags & (FLAG_TRIDENT | FLAG_MSIE)) != 0u32 {
+		return "Trident"
+	}
+	if (flags & FLAG_PRESTO) != 0u32 {
+		return "Presto"
+	}
+	if (flags & (FLAG_GECKO | FLAG_FIREFOX)) == (FLAG_GECKO | FLAG_FIREFOX) {
+		return "Gecko"
+	}
+	if (flags & FLAG_APPLEWEBKIT) != 0u32 {
+		if (flags & FLAG_CHROME) != 0u32 {
+			if browserKind == 24 || browserKind == 11 || browserKind == 1 ||
+					browserKind == 3 || browserKind == 12 || browserKind == 13 ||
+					browserKind == 14 || browserKind == 15 || browserKind == 16 ||
+					browserKind == 17 || browserKind == 18 || browserKind == 19 || browserKind == 23 {
+				return "Blink"
+			}
+		}
+		return "WebKit"
+	}
+	if (flags & FLAG_GECKO) != 0u32 {
+		return "Gecko"
+	}
+	""
+}
+
+@NoGC
+fun MapWindowsVersion(ntVer: String) -> String {
+	if ntVer == "10.0" {
+		return "10"
+	}
+	if ntVer == "6.3" {
+		return "8.1"
+	}
+	if ntVer == "6.2" {
+		return "8"
+	}
+	if ntVer == "6.1" {
+		return "7"
+	}
+	if ntVer == "6.0" {
+		return "Vista"
+	}
+	if ntVer == "5.2" || ntVer == "5.1" {
+		return "XP"
+	}
+	ntVer
+}
+
+fun ResolveOs(st: ScanState, ua: String, raw: Slice[U8], limit: I64) -> NameVersion {
+	let k = st.osKind
+	if k == PRIO_NONE {
+		return NameVersion{ name: ""; version: "" }
+	}
+	let p = st.osPos as I64
+	match k {
+		1 => NameVersion{
+			name: "HarmonyOS"
+			version: ExtractVersionAt(ua, raw, limit, p + 9, MAX_VERSION_LEN)
+		}
+		2 => NameVersion{
+			name: "HarmonyOS"
+			version: ExtractVersionAt(ua, raw, limit, p + 11, MAX_VERSION_LEN)
+		}
+		3 => NameVersion{
+			name: "Windows Phone"
+			version: ExtractVersionAt(ua, raw, limit, p + 13, MAX_VERSION_LEN)
+		}
+		4 => {
+			let ntVer = ExtractVersionAt(ua, raw, limit, p + 10, MAX_VERSION_LEN)
+			NameVersion{ name: "Windows"; version: MapWindowsVersion(ntVer) }
+		}
+		5 => NameVersion{ name: "Windows"; version: "" }
+		6 => {
+			var v = if st.cpuIphoneOsPos >= 0 {
+				ExtractVersionAt(ua, raw, limit, st.cpuIphoneOsPos as I64 + 13, MAX_VERSION_LEN)
+			} else {
+				""
+			}
+			if v.Len() == 0 && st.cpuOsPos >= 0 {
+				v = ExtractVersionAt(ua, raw, limit, st.cpuOsPos as I64 + 6, MAX_VERSION_LEN)
+			}
+			NameVersion{ name: "iOS"; version: v }
+		}
+		7 => NameVersion{
+			name: "Android"
+			version: ExtractVersionAt(ua, raw, limit, p + 7, MAX_VERSION_LEN)
+		}
+		8 => NameVersion{
+			name: "macOS"
+			version: ExtractVersionAt(ua, raw, limit, p + 8, MAX_VERSION_LEN)
+		}
+		9 => NameVersion{ name: "ChromeOS"; version: "" }
+		_ => NameVersion{ name: "Linux"; version: "" }
+	}
+}
+
+@Inline
+@NoGC
+fun ResolveDevice(flags: U32, isBot: Bool, osKind: I32) -> DeviceType {
+	if isBot {
+		return .Bot
+	}
+	if (flags & FLAG_TABLET) != 0u32 {
+		return .Tablet
+	}
+	if osKind == 7 && (flags & FLAG_MOBILE_WORD) == 0u32 {
+		return .Tablet
+	}
+	if (flags & FLAG_MOBILE_DEV) != 0u32 || osKind == 7 || osKind == 6 {
+		return .Mobile
+	}
+	if osKind == 4 || osKind == 5 || osKind == 8 || osKind == 9 || osKind == 10 || osKind == 11 {
+		return .Desktop
+	}
+	.Unknown
+}
+
+/// Parses a `User-Agent` string using the default `MAX_UA_BYTES` (4096) input cap.
+pub fun Parse(ua: String) -> UserAgentInfo {
+	ParseWithCap(ua, MAX_UA_BYTES)
+}
+
+/// Parses a `User-Agent` string truncated to at most `maxBytes` bytes.
+/// Operates strictly in `O(min(ua.Len(), MAX_UA_BYTES))` time with zero intermediate copy buffers.
+pub fun ParseWithCap(ua: String, maxBytes: I64) -> UserAgentInfo {
+	let n = ua.Len()
+	if n == 0 || maxBytes <= 0 {
+		return UserAgentInfo.Empty()
+	}
+	let cap = if maxBytes > MAX_UA_BYTES {
+		MAX_UA_BYTES
+	} else {
+		maxBytes
+	}
+	let truncated = n > cap
+	let limit = if truncated { cap } else { n }
+	let raw = ua.Bytes()
+
+	let st = ScanUa(raw, limit)
+	var isBot = false
+	var botName = ""
+	var botVer = ""
+	if st.botKind != PRIO_NONE {
+		let botRes = ResolveBot(st, ua, raw, limit)
+		isBot = botRes.isBot
+		botName = botRes.name
+		botVer = botRes.version
+	}
+
+	let browserRes = ResolveBrowser(st, ua, raw, limit)
+	var browserName = browserRes.name
+	var browserVersion = browserRes.version
+	if isBot && browserName.Len() == 0 {
+		browserName = botName
+		browserVersion = botVer
+	}
+
+	let engine = ResolveEngine(st.flags, st.browserKind)
+	let osRes = ResolveOs(st, ua, raw, limit)
+	let osName = osRes.name
+	let osVersion = osRes.version
+	let deviceType = ResolveDevice(st.flags, isBot, st.osKind)
+
+	UserAgentInfo{
+		browserName: browserName
+		browserVersion: browserVersion
+		engine: engine
+		osName: osName
+		osVersion: osVersion
+		deviceType: deviceType
+		isBot: isBot
+		botName: botName
+		truncated: truncated
+	}
+}

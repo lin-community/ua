@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-零依赖、零 ReDoS、单遍线性时间 `O(n)` 的纯 Lin User-Agent 解析库（`v0.1.2`，`Lin >= 0.22.0-rc.1`）。
+零依赖、零 ReDoS、单遍线性时间 `O(n)` 的纯 Lin User-Agent 解析库（`v0.1.4`，`Lin >= 0.22.0`）。
 
 ## 功能特性
 
@@ -18,12 +18,12 @@
 
 ## 基准测试
 
-在 Apple Silicon（`aarch64-macos`，`Lin 0.22.0-rc.1`，`lin bench . --opt speed --samples 5 --time 200ms`，`0 unsafe`，`pure: true`）上实测：
+在 Apple Silicon（`aarch64-macos`，`Lin 0.22.0`，`lin bench --opt speed --samples 3 --time 100ms .`，`0 unsafe`，`pure: true`）上实测：
 
-| 基准项 | `v0.1.1` | `v0.1.2` | 加速比 | 吞吐量 | 内存 / 分配次数 |
+| 基准项 | `v0.1.1` | `v0.1.4` | 加速比 | 吞吐量 | 内存 / 分配次数 |
 | --- | --- | --- | --- | --- | --- |
-| `BenchParseChromeDesktop` | `22.0 us`（`4.7 KB`，`144 allocs`） | **`860.4 ns`** | **25.6×** | **`127.5 MB/s`** | **`0 B`，`0 allocs`** |
-| `BenchParseMobileWeChat` | `16.4 us`（`3.3 KB`，`95 allocs`） | **`1.0 us`** | **16.4×** | **`133.1 MB/s`** | **`13 B`，`1 alloc`** |
+| `BenchParseChromeDesktop` | `22.0 us`（`4.7 KB`，`144 allocs`） | **`890.8 ns`** | **24.7×** | **`123.1 MB/s`** | **`0 B`，`0 allocs`** |
+| `BenchParseMobileWeChat` | `16.4 us`（`3.3 KB`，`95 allocs`） | **`1.1 us`** | **14.9×** | **`119.1 MB/s`** | **`12 B`，`1 alloc`** |
 
 ## 使用示例
 
